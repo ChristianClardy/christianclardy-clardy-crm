@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { ensureProjectForWonDeal } from "@/lib/leadConversion";
 import {
@@ -272,6 +273,15 @@ function DealFormDialog({ open, onClose, onSaved, initialData, leads }) {
                 <option key={l.id} value={l.id}>{l.full_name}</option>
               ))}
             </select>
+            {form.lead_id && (
+              <Link
+                to={`/LeadDetail?id=${form.lead_id}`}
+                onClick={onClose}
+                className="mt-1 inline-block text-xs font-medium text-amber-700 hover:underline"
+              >
+                Open lead
+              </Link>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Assigned To</label>
@@ -367,13 +377,22 @@ function DealCard({ deal, stage, leadName, onDragStart, onEdit }) {
       {/* Title */}
       <p className="text-sm font-semibold text-slate-900 leading-snug pr-8 truncate">{deal.title}</p>
 
-      {/* Lead name */}
-      {leadName && (
+      {/* Lead name. Always the lead id, never the deal id. */}
+      {deal.lead_id ? (
+        <Link
+          to={`/LeadDetail?id=${deal.lead_id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-xs text-slate-500 hover:text-amber-700 hover:underline"
+        >
+          <UserRound className="h-3 w-3 shrink-0" />
+          {leadName || "View lead"}
+        </Link>
+      ) : leadName ? (
         <p className="mt-0.5 text-xs text-slate-500 flex items-center gap-1 truncate">
           <UserRound className="h-3 w-3 shrink-0" />
           {leadName}
         </p>
-      )}
+      ) : null}
 
       {/* Value */}
       <div className="mt-2.5 flex items-center justify-between gap-2">
