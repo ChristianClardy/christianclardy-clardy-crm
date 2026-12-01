@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
+import { getSelectedCompanyScope } from "@/lib/companyScope";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Mail, Pencil, Phone, RotateCcw, TrendingUp, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,9 +41,9 @@ export default function LeadDetail() {
   const [savingDesignerEdit, setSavingDesignerEdit] = useState(false);
   const [reactivating, setReactivating] = useState(false);
 
-  // Lookup is by id only. Won and prospect leads stay visible: this does not
-  // add a status or is_prospect filter. Tenant scope (organization_id, archived
-  // companies) still comes from Lead.filter itself.
+  // Direct link. get() looks the row up by id (and organization, when
+  // isolation is on). filter() also hides archived companies, so a direct
+  // URL would miss those. No status or is_prospect predicate is added.
   const loadData = useCallback(async () => {
     const requestId = ++requestRef.current;
     const currentId = leadId;
@@ -55,10 +56,14 @@ export default function LeadDetail() {
 
     let leadRow = null;
     try {
-      const leadRows = await base44.entities.Lead.filter({ id: currentId });
-      leadRow = Array.isArray(leadRows) && leadRows.length > 0 ? leadRows[0] : null;
+      leadRow = await base44.entities.Lead.get(currentId);
     } catch (err) {
-      console.error("Failed to load lead:", err?.message);
+      console.error("Lead not found.", {
+        id: currentId,
+        organizationId: getCurrentOrgId(),
+        companyScope: getSelectedCompanyScope(),
+        error: err,
+      });
       if (requestRef.current !== requestId) return;
       // A refresh failure should not blank a lead that is already on screen.
       setLead((current) => (current?.id === currentId ? current : null));

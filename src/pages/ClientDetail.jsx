@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
+import { getSelectedCompanyScope } from "@/lib/companyScope";
 import { syncClientContactToLeads } from "@/lib/leadConversion";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -99,7 +100,12 @@ export default function ClientDetail() {
       setClient(clientData);
       setFormData(clientData || {});
     } catch (error) {
-      console.error("Error loading client:", error);
+      console.error("Contact not found.", {
+        id: clientId,
+        organizationId: getCurrentOrgId(),
+        companyScope: getSelectedCompanyScope(),
+        error,
+      });
       if (requestRef.current !== requestId) return;
       setClient((current) => (current?.id === clientId ? current : null));
       setLoading(false);

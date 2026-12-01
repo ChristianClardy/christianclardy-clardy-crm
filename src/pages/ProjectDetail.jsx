@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
+import { getSelectedCompanyScope } from "@/lib/companyScope";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import moment from "moment";
 import { createPageUrl } from "@/utils";
@@ -154,7 +155,12 @@ export default function ProjectDetail() {
     try {
       proj = await base44.entities.Project.get(projectId);
     } catch (error) {
-      console.error("Error loading project:", error);
+      console.error("Project not found.", {
+        id: projectId,
+        organizationId: getCurrentOrgId(),
+        companyScope: getSelectedCompanyScope(),
+        error,
+      });
       if (requestRef.current !== requestId) return;
       setProject((current) => (current?.id === projectId ? current : null));
       setLoading(false);
