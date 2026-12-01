@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Printer, Loader2, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useRolePermissions } from "@/lib/useRolePermissions";
@@ -26,7 +27,8 @@ function linkedIds(project) {
 }
 
 export default function ProjectReport() {
-  const id = new URLSearchParams(window.location.search).get("id");
+  const [searchParams] = useSearchParams();
+  const id = searchParams.get("id");
   const { can } = useRolePermissions();
   const showCosts = can("job_costs");
   const showBilling = can("project_billing");
@@ -36,9 +38,18 @@ export default function ProjectReport() {
   const [lines, setLines] = useState(true);
 
   useEffect(() => {
+    if (!id) {
+      setData(null);
+      setError("No project was selected.");
+      return;
+    }
+    let cancelled = false;
+    setData(null);
+    setError("");
     (async () => {
       try {
         const project = await base44.entities.Project.get(id);
+        if (cancelled) return;
         const [client, company, changeOrders, draws, payments, breakdowns, invoices, estimates] = await Promise.all([
           project.client_id ? base44.entities.Client.get(project.client_id).catch(() => null) : null,
           project.company_id ? base44.entities.CompanyProfile.get(project.company_id).catch(() => null) : null,
@@ -49,6 +60,7 @@ export default function ProjectReport() {
           base44.entities.SubInvoice.filter({ project_id: id }).catch(() => []),
           Promise.all(linkedIds(project).map((eid) => base44.entities.Estimate.get(eid).catch(() => null))),
         ]);
+        if (cancelled) return;
         const ests = estimates.filter(Boolean);
         const saved = breakdowns.find((b) => b.sections?.length);
         // Same breakdown the Job Cost tab shows: the saved one, or (before
@@ -57,9 +69,10 @@ export default function ProjectReport() {
         const sections = mergeApInvoices(base, invoices).filter((s) => (s.items || []).length);
         setData({ project, client, company, changeOrders, draws, payments, sections, estimates: ests });
       } catch (err) {
-        setError(err.message || "Could not load this project.");
+        if (!cancelled) setError(err.message || "Could not load this project.");
       }
     })();
+    return () => { cancelled = true; };
   }, [id]);
 
   const view = useMemo(() => {

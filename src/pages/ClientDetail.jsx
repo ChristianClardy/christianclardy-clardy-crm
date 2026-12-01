@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { syncClientContactToLeads } from "@/lib/leadConversion";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import {
   ArrowLeft,
@@ -68,9 +68,10 @@ const ESTIMATE_STATUS = {
 
 export default function ClientDetail() {
   const navigate = useNavigate();
-  const urlParams = new URLSearchParams(window.location.search);
-  const rawId = urlParams.get("id");
+  const [searchParams] = useSearchParams();
+  const rawId = searchParams.get("id");
   const clientId = rawId && rawId !== "null" ? rawId : null;
+  const requestRef = useRef(0);
 
   const [client, setClient] = useState(null);
   const [projects, setProjects] = useState([]);
@@ -82,40 +83,66 @@ export default function ClientDetail() {
   const [eraseOpen, setEraseOpen] = useState(false);
   const [formData, setFormData] = useState({});
 
-  useEffect(() => {
-    if (!clientId) return;
+  const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    if (!clientId) {
+      setClient(null);
+      setProjects([]);
+      setEstimates([]);
+      setLoading(false);
+      return;
+    }
 
+    try {
+      const clientData = await base44.entities.Client.get(clientId);
+      if (requestRef.current !== requestId) return;
+      setClient(clientData);
+      setFormData(clientData || {});
+    } catch (error) {
+      console.error("Error loading client:", error);
+      if (requestRef.current !== requestId) return;
+      setClient((current) => (current?.id === clientId ? current : null));
+      setLoading(false);
+      return;
+    }
+    if (requestRef.current !== requestId) return;
+    setLoading(false);
+
+    // Projects, estimates, and company profiles are secondary. A failure
+    // here must not hide a contact that already loaded.
+    const [projectsResult, estimatesResult, profilesResult] = await Promise.allSettled([
+      base44.entities.Project.filter({ client_id: clientId }, "-created_date"),
+      base44.entities.Estimate.filter({ client_id: clientId }, "-created_date"),
+      base44.entities.CompanyProfile.list("name"),
+    ]);
+    if (requestRef.current !== requestId) return;
+    if (projectsResult.status === "fulfilled") setProjects(projectsResult.value || []);
+    else console.error("Error loading client projects:", projectsResult.reason?.message || projectsResult.reason);
+    if (estimatesResult.status === "fulfilled") setEstimates(estimatesResult.value || []);
+    else console.error("Error loading client estimates:", estimatesResult.reason?.message || estimatesResult.reason);
+    if (profilesResult.status === "fulfilled") setCompanyProfiles(profilesResult.value || []);
+    else console.error("Error loading company profiles:", profilesResult.reason?.message || profilesResult.reason);
+  }, [clientId]);
+
+  useEffect(() => {
+    if (!clientId) {
+      setClient(null);
+      setProjects([]);
+      setEstimates([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     loadData();
     const unsubProjects = base44.entities.Project.subscribe(() => loadData());
     const unsubClients = base44.entities.Client.subscribe(() => loadData());
 
     return () => {
+      requestRef.current += 1;
       unsubProjects();
       unsubClients();
     };
-  }, [clientId]);
-
-  const loadData = async () => {
-    try {
-      const [clientData, projectsData, estimatesData, profilesData] = await Promise.all([
-        base44.entities.Client.get(clientId),
-        base44.entities.Project.filter({ client_id: clientId }, "-created_date"),
-        base44.entities.Estimate.filter({ client_id: clientId }, "-created_date"),
-        base44.entities.CompanyProfile.list("name"),
-      ]);
-      setClient(clientData);
-      setFormData(clientData);
-      setProjects(projectsData);
-      setEstimates(estimatesData);
-      setCompanyProfiles(profilesData || []);
-    } catch (error) {
-      console.error("Error loading client:", error);
-      setClient(null);
-      setProjects([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [clientId, loadData]);
 
   const handleUpdateClient = async (e) => {
     e.preventDefault();
@@ -139,7 +166,18 @@ export default function ClientDetail() {
   const totalBilled = projects.reduce((sum, p) => sum + (p.billed_to_date || 0), 0);
   const activeProjects = projects.filter((p) => p.status === "in_progress");
 
-  if (loading) {
+  if (!clientId) {
+    return (
+      <div className="p-8 text-center">
+        <h2 className="text-xl font-semibold text-slate-900">No contact was selected</h2>
+        <Link to={createPageUrl("Clients")} className="text-amber-600 hover:text-amber-700 mt-2 inline-block">
+          Back to Contacts
+        </Link>
+      </div>
+    );
+  }
+
+  if (loading || (client && client.id !== clientId)) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
