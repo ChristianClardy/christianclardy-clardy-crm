@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { base44, getCurrentOrgId } from "@/api/base44Client";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import {
   ArrowLeft, Save, Download, Plus, Trash2, ChevronDown, ChevronRight,
@@ -1639,9 +1639,9 @@ function ApplyAssemblyDialog({ assemblies, onApply, onClose }) {
 
 export default function EstimateDetail() {
   const navigate = useNavigate();
-  const params   = new URLSearchParams(window.location.search);
-  const existingId = params.get("id");
-  const isNew    = params.get("new") === "true" || !existingId;
+  const [searchParams] = useSearchParams();
+  const existingId = searchParams.get("id");
+  const isNew    = searchParams.get("new") === "true" || !existingId;
 
   const [showPicker, setShowPicker]           = useState(isNew);
   const [showAddTrade, setShowAddTrade]       = useState(false);
@@ -1662,8 +1662,11 @@ export default function EstimateDetail() {
   const [parentEstimate, setParentEstimate] = useState(null);
   const { user } = useAuth();
 
-  // Track the live ID — starts as existingId, updated after first create
+  // Track the live ID — starts as existingId, updated after first create.
+  // A create uses history.replaceState, which does not update the router, so
+  // only copy a real id down into the ref.
   const currentIdRef = useRef(existingId);
+  const [estimateError, setEstimateError] = useState("");
   const [clients, setClients]           = useState([]);
   const [materials, setMaterials]       = useState([]);
   const [costCodes, setCostCodes]       = useState([]);
@@ -1756,12 +1759,32 @@ export default function EstimateDetail() {
     });
   }, []);
 
-  // Load existing estimate
   useEffect(() => {
-    if (!existingId) return;
+    if (existingId) currentIdRef.current = existingId;
+  }, [existingId]);
+
+  // Load existing estimate. A failed read leaves the page on the error
+  // instead of looking like a blank new estimate.
+  useEffect(() => {
+    if (!existingId) {
+      setEstimateError("");
+      return;
+    }
+    let cancelled = false;
+    setEstimateError("");
     (async () => {
-      const est = await base44.entities.Estimate.get(existingId);
-      if (!est) return;
+      let est;
+      try {
+        est = await base44.entities.Estimate.get(existingId);
+      } catch (err) {
+        console.error("Failed to load estimate:", err?.message || err);
+        if (!cancelled) setEstimateError("Estimate not found.");
+        return;
+      }
+      if (cancelled || !est) {
+        if (!cancelled && !est) setEstimateError("Estimate not found.");
+        return;
+      }
       setEstimate({
         title:            est.title      || "",
         client_id:        est.client_id  || "",
@@ -1786,6 +1809,7 @@ export default function EstimateDetail() {
       setActiveMaterialSections([...new Set(savedItems.filter(i => i.sectionType === "material").map(i => i.trade))]);
       setShowPicker(false);
     })();
+    return () => { cancelled = true; };
   }, [existingId]);
 
   const handleTemplatePick = (template) => {
@@ -2172,6 +2196,9 @@ export default function EstimateDetail() {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      {estimateError && (
+        <div className="border-b border-rose-200 bg-rose-50 px-6 py-3 text-sm text-rose-700">{estimateError}</div>
+      )}
       {showPreview && (
         <ClientEstimateModal
           estimate={estimate}

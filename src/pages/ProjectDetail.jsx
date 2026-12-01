@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import moment from "moment";
 import { createPageUrl } from "@/utils";
 
@@ -97,10 +97,11 @@ const PROJECT_TABS = [
 
 export default function ProjectDetail() {
   const navigate = useNavigate();
-  const urlParams = new URLSearchParams(window.location.search);
-  const projectId = urlParams.get("id");
-  const requestedTab = urlParams.get("tab");
-  const taskId = urlParams.get("taskId");
+  const [searchParams] = useSearchParams();
+  const projectId = searchParams.get("id");
+  const requestedTab = searchParams.get("tab");
+  const taskId = searchParams.get("taskId");
+  const requestRef = useRef(0);
 
 
   const [project, setProject] = useState(null);
@@ -125,13 +126,6 @@ export default function ProjectDetail() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [formData, setFormData] = useState({});
 
-  useEffect(() => {
-    if (projectId) loadData();
-    loadCompanies();
-    loadClients();
-    base44.entities.Subcontractor.list("name", 1000).then((s) => setSubcontractors(s.filter((x) => x.status !== "inactive"))).catch(() => {});
-  }, [projectId]);
-
   const loadCompanies = async () => {
     const data = await base44.entities.CompanyProfile.list("name", 200);
     setCompanies(data.filter((company) => company.is_active !== false));
@@ -142,26 +136,71 @@ export default function ProjectDetail() {
     setClients(data || []);
   };
 
-  const loadData = async () => {
-    try {
-      const proj = await base44.entities.Project.get(projectId);
-      setProject(proj);
-      setFormData(proj);
-
-      if (proj?.client_id) {
-        const clientData = await base44.entities.Client.get(proj.client_id);
-        setClient(clientData);
-      } else {
-        setClient(null);
-      }
-    } catch (error) {
-      console.error("Error loading project:", error);
+  // Lookup is by id only. Planning (and every other status) stays visible:
+  // Project.get does not add a status filter. Organization scope still comes
+  // from get() itself. The client is loaded afterwards so a contact failure
+  // cannot hide a project that already loaded.
+  const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    if (!projectId) {
       setProject(null);
       setClient(null);
-    } finally {
+      setFormData({});
       setLoading(false);
+      return;
     }
-  };
+
+    let proj = null;
+    try {
+      proj = await base44.entities.Project.get(projectId);
+    } catch (error) {
+      console.error("Error loading project:", error);
+      if (requestRef.current !== requestId) return;
+      setProject((current) => (current?.id === projectId ? current : null));
+      setLoading(false);
+      return;
+    }
+    if (requestRef.current !== requestId) return;
+    setProject(proj || null);
+    setFormData(proj || {});
+    setLoading(false);
+
+    if (!proj?.client_id) {
+      setClient(null);
+      return;
+    }
+    try {
+      const clientData = await base44.entities.Client.get(proj.client_id);
+      if (requestRef.current !== requestId) return;
+      setClient(clientData);
+    } catch (error) {
+      console.error("Error loading project client:", error);
+      if (requestRef.current !== requestId) return;
+      setClient(null);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    const tab = tabAlias[requestedTab] || requestedTab;
+    if (tab && PROJECT_TABS.some((t) => t.key === tab)) setActiveTab(tab);
+  }, [requestedTab]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setProject(null);
+      setClient(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    loadData();
+    loadCompanies().catch((error) => console.error("Error loading companies:", error));
+    loadClients().catch((error) => console.error("Error loading clients:", error));
+    base44.entities.Subcontractor.list("name", 1000).then((s) => setSubcontractors(s.filter((x) => x.status !== "inactive"))).catch(() => {});
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [projectId, loadData]);
 
   const handleUpdateProject = async (e) => {
     e.preventDefault();
@@ -209,7 +248,18 @@ export default function ProjectDetail() {
 
 
 
-  if (loading || permsLoading) {
+  if (!projectId) {
+    return (
+      <div className="p-8 text-center">
+        <h2 className="text-xl font-semibold text-slate-900">No project was selected</h2>
+        <Link to={createPageUrl("Projects")} className="text-amber-600 hover:text-amber-700 mt-2 inline-block">
+          Back to Projects
+        </Link>
+      </div>
+    );
+  }
+
+  if (loading || permsLoading || (project && project.id !== projectId)) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
