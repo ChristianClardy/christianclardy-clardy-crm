@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { base44 } from "@/api/base44Client";
-import { syncLeadContactToClient } from "@/lib/leadConversion";
+import { setLeadStatus, syncLeadContactToClient } from "@/lib/leadConversion";
+import { WON_STATUS } from "@/lib/leadStages";
 import {
   Plus, Search, Phone, Mail, CalendarDays, UserRound,
   LayoutList, Columns3, Filter, ChevronDown,
@@ -35,7 +36,7 @@ const COLUMNS = [
   { key: "contacted",   label: "Contacted",   match: ["Contact Attempted","Contacted","Follow Up"],                   defaultStatus: "Contacted",            color: "bg-blue-400",    headerBg: "bg-blue-50",    dropBg: "bg-blue-100"    },
   { key: "appointment", label: "Appointment", match: ["Appointment Scheduled","Site Visit Complete","Design Appointment Scheduled"],                 defaultStatus: "Appointment Scheduled", color: "bg-purple-400",  headerBg: "bg-purple-50",  dropBg: "bg-purple-100"  },
   { key: "estimate",    label: "Estimate",    match: ["Estimate In Progress","Estimate Sent","Negotiation"],          defaultStatus: "Estimate In Progress", color: "bg-indigo-400",  headerBg: "bg-indigo-50",  dropBg: "bg-indigo-100"  },
-  { key: "won",         label: "Won",         match: ["Won"],                                                         defaultStatus: "Won",                  color: "bg-emerald-400", headerBg: "bg-emerald-50", dropBg: "bg-emerald-100" },
+  { key: "won",         label: "Won",         match: ["Won", WON_STATUS],                                             defaultStatus: WON_STATUS,             color: "bg-emerald-400", headerBg: "bg-emerald-50", dropBg: "bg-emerald-100" },
   { key: "lost",        label: "Lost",        match: ["Lost","On Hold"],                                              defaultStatus: "Lost",                 color: "bg-rose-400",    headerBg: "bg-rose-50",    dropBg: "bg-rose-100"    },
 ];
 
@@ -51,6 +52,7 @@ const statusStyles = {
   "Follow Up":             "bg-orange-100 text-orange-700",
   Negotiation:             "bg-yellow-100 text-yellow-700",
   Won:                     "bg-emerald-100 text-emerald-700",
+  [WON_STATUS]:            "bg-emerald-100 text-emerald-700",
   Lost:                    "bg-rose-100 text-rose-700",
   "On Hold":               "bg-slate-200 text-slate-700",
 };
@@ -193,7 +195,7 @@ export default function ContactsView() {
     { label: "Contacted",   count: activeLeads.filter(l => ["Contact Attempted","Contacted","Follow Up"].includes(l._status)).length },
     { label: "Appointment", count: activeLeads.filter(l => ["Appointment Scheduled","Site Visit Complete","Design Appointment Scheduled"].includes(l._status)).length },
     { label: "Estimate",    count: activeLeads.filter(l => ["Estimate In Progress","Estimate Sent","Negotiation"].includes(l._status)).length },
-    { label: "Won",         count: activeLeads.filter(l => l._status === "Won").length },
+    { label: "Won",         count: activeLeads.filter(l => l._status === "Won" || l.status === WON_STATUS).length },
   ], [activeLeads]);
 
   // Any status that doesn't match a known column falls into "New" as a catch-all
@@ -223,9 +225,15 @@ export default function ContactsView() {
     setDraggingOver(null);
     const lead = dragLeadRef.current; dragLeadRef.current = null;
     if (!lead || column.match.includes(lead._status || "New Lead")) return;
-    setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: column.defaultStatus } : l));
+    const nextStatus = column.key === "won" ? WON_STATUS : column.defaultStatus;
+    setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: nextStatus } : l));
     try {
-      await base44.entities.Lead.update(lead.id, { status: column.defaultStatus });
+      // Won has to go through setLeadStatus so the project and Closed Won deal
+      // are created. A raw status write skips ensureProjectForWonJob.
+      const updated = column.key === "won"
+        ? await setLeadStatus(lead, WON_STATUS)
+        : await base44.entities.Lead.update(lead.id, { status: nextStatus });
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, ...updated } : l));
     } catch {
       setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: lead.status } : l));
     }

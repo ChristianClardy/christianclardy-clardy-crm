@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Mail, Pencil, Phone, RotateCcw, TrendingUp, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,8 +21,9 @@ import { useRolePermissions } from "@/lib/useRolePermissions";
 
 export default function LeadDetail() {
   const navigate = useNavigate();
-  const urlParams = new URLSearchParams(window.location.search);
-  const leadId = urlParams.get("id");
+  const [searchParams] = useSearchParams();
+  const leadId = searchParams.get("id");
+  const requestRef = useRef(0);
   const [lead, setLead] = useState(null);
   const { can } = useRolePermissions();
   const funnelSteps = usePipelineStages();
@@ -39,22 +40,44 @@ export default function LeadDetail() {
   const [savingDesignerEdit, setSavingDesignerEdit] = useState(false);
   const [reactivating, setReactivating] = useState(false);
 
-  const loadData = async () => {
-    if (!leadId) return;
+  // Lookup is by id only. Won and prospect leads stay visible: this does not
+  // add a status or is_prospect filter. Tenant scope (organization_id, archived
+  // companies) still comes from Lead.filter itself.
+  const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    const currentId = leadId;
+    if (!currentId) {
+      setLead(null);
+      setFollowUps([]);
+      setLoading(false);
+      return;
+    }
+
+    let leadRow = null;
     try {
-      const [leadRows, followUpRows] = await Promise.all([
-        base44.entities.Lead.filter({ id: leadId }),
-        base44.entities.LeadFollowUp.filter({ lead_id: leadId }, "-created_date", 200),
-      ]);
-      const leadRow = leadRows[0] || null;
-      setLead(leadRow);
-      setFollowUps(followUpRows || []);
+      const leadRows = await base44.entities.Lead.filter({ id: currentId });
+      leadRow = Array.isArray(leadRows) && leadRows.length > 0 ? leadRows[0] : null;
     } catch (err) {
       console.error("Failed to load lead:", err?.message);
-    } finally {
+      if (requestRef.current !== requestId) return;
+      // A refresh failure should not blank a lead that is already on screen.
+      setLead((current) => (current?.id === currentId ? current : null));
       setLoading(false);
+      return;
     }
-  };
+    if (requestRef.current !== requestId) return;
+    setLead(leadRow);
+    setLoading(false);
+
+    try {
+      const followUpRows = await base44.entities.LeadFollowUp.filter({ lead_id: currentId }, "-created_date", 200);
+      if (requestRef.current !== requestId) return;
+      setFollowUps(followUpRows || []);
+    } catch (err) {
+      // Follow-ups are secondary. A failure here must not hide the lead.
+      console.error("Failed to load lead follow-ups:", err?.message);
+    }
+  }, [leadId]);
 
   const isProspect = Boolean(lead?.is_prospect);
 
@@ -72,6 +95,15 @@ export default function LeadDetail() {
   };
 
   useEffect(() => {
+    if (!leadId) {
+      setLead(null);
+      setFollowUps([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLead(null);
+    setFollowUps([]);
     loadData();
     const unsubLead = base44.entities.Lead.subscribe((event) => {
       if (event?.id === leadId || event?.data?.id === leadId) loadData();
@@ -80,10 +112,11 @@ export default function LeadDetail() {
       if (event?.data?.lead_id === leadId || event?.old_data?.lead_id === leadId) loadData();
     });
     return () => {
+      requestRef.current += 1;
       unsubLead();
       unsubFollowUps();
     };
-  }, [leadId]);
+  }, [leadId, loadData]);
 
   const activeStepIndex = useMemo(() => Math.max(funnelSteps.indexOf(lead?.status || "New Lead"), 0), [lead, funnelSteps]);
 
@@ -178,12 +211,32 @@ export default function LeadDetail() {
     }
   };
 
-  if (loading) {
+  if (!leadId) {
+    return (
+      <div className="p-8 text-slate-500">
+        <p>No lead was selected.</p>
+        <Link to="/CRM?tab=leads" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+          <ArrowLeft className="h-4 w-4" /> Back to leads
+        </Link>
+      </div>
+    );
+  }
+
+  // leadId changed and the previous lead is still in state. Show the spinner
+  // instead of that lead or a false "not found" until the new fetch lands.
+  if (loading || (lead && lead.id !== leadId)) {
     return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-slate-800" /></div>;
   }
 
   if (!lead) {
-    return <div className="p-8 text-slate-500">Lead not found.</div>;
+    return (
+      <div className="p-8 text-slate-500">
+        <p>Lead not found.</p>
+        <Link to="/CRM?tab=leads" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+          <ArrowLeft className="h-4 w-4" /> Back to leads
+        </Link>
+      </div>
+    );
   }
 
   return (

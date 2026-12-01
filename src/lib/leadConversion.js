@@ -284,7 +284,10 @@ export async function setLeadStatus(lead, newStatus, { contractValue } = {}) {
   if (is_prospect && !lead.linked_contact_id) {
     await ensureContactForLead(lead);
   }
-  const updatedLead = await base44.entities.Lead.update(lead.id, { status: newStatus, is_prospect });
+  const saved = await base44.entities.Lead.update(lead.id, { status: newStatus, is_prospect });
+  // Keep the lead we already had if the update response is missing fields the
+  // project/deal step needs (name, company, budget).
+  const updatedLead = { ...lead, ...(saved || {}), status: newStatus, is_prospect };
 
   if (newStatus === WON_STATUS) {
     // The lead's own status change already committed above — a failure

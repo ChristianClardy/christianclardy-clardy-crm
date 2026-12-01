@@ -196,6 +196,11 @@ export default function ClientDetail() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Badge className={cn("font-medium", status.class)}>{status.label}</Badge>
                 <ClientWorkflowControl client={client} onUpdated={loadData} />
+                {client.linked_lead_id && (
+                  <Link to={`/LeadDetail?id=${client.linked_lead_id}`} className="text-sm font-medium text-amber-700 hover:underline">
+                    View lead
+                  </Link>
+                )}
               </div>
             </div>
           </div>
