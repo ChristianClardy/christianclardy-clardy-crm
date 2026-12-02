@@ -24,6 +24,7 @@ import ProjectPaymentManager from "@/components/payments/ProjectPaymentManager";
 import { buildDraws, hasBuilderFee } from "@/lib/drawSchedule";
 import { reconcileDraws, drawRemaining, isPartlyPaid } from "@/lib/draws";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import EstimatedProfitCard from "@/components/financials/EstimatedProfitCard";
 
 const statusConfig = {
   pending:   { label: "Pending",   class: "bg-slate-100 text-slate-600",   icon: Clock },
@@ -291,6 +292,7 @@ export default function CashFlowTracker({ projectId, contractValue = 0, acculynx
           <p className="text-lg font-bold text-orange-700">{fmt(totalRetainageHeld)}</p>
           {totalRetainageReleased > 0 && <p className="text-xs text-slate-400">{fmt(totalRetainageReleased)} released</p>}
         </div>
+        <EstimatedProfitCard project={project} />
       </div>
 
       {/* Progress bar */}

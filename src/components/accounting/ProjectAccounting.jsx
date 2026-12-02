@@ -27,6 +27,7 @@ import {
   ShieldAlert, Shield, ArrowDownRight, ArrowUpRight,
 } from "lucide-react";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import EstimatedProfitCard from "@/components/financials/EstimatedProfitCard";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -308,6 +309,7 @@ export default function ProjectAccounting({ project }) {
             <p className={cn("text-xl font-bold", kpi.color)}>{fmt(kpi.value)}</p>
           </div>
         ))}
+        <EstimatedProfitCard project={project} />
       </div>
 
       {/* ── Accounts Payable ──────────────────────────────────────────────── */}
@@ -562,6 +564,7 @@ export default function ProjectAccounting({ project }) {
               <p className={cn("text-xl font-bold", netCashPosition >= 0 ? "text-slate-800" : "text-rose-700")}>{fmt(netCashPosition)}</p>
               <p className="text-xs text-slate-400 mt-1">Inflows minus outflows</p>
             </div>
+            <EstimatedProfitCard project={project} />
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
