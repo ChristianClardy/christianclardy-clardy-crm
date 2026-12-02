@@ -254,7 +254,9 @@ function createEntity(tableName) {
   // Extra tables are filtered only after migration 065. Before that the
   // rpc is missing and queries stay exactly as they are today.
   const isolated = async () => _currentOrgId && ORG_ISOLATED_TABLES.has(tableName) && !isOrgScoped && await tenantIsolationOn();
-  const scopeOrg = async (query) => ((needsOrg() || await isolated()) ? query.eq('organization_id', _currentOrgId) : query);
+  // Decide whether to scope first (async), then apply the filter synchronously. Never return a PostgREST query builder from an async function: builders are thenable.
+  const shouldScopeOrg = async () => !!(needsOrg() || await isolated());
+  const applyOrg = (query, on) => (on ? query.eq('organization_id', _currentOrgId) : query);
   const warnIfNoOrg = (op) => {
     if (!isGlobal && !_currentOrgId) {
       console.warn(`[base44] ${op} on "${tableName}" called before org loaded — results may be unscoped`);
@@ -299,7 +301,7 @@ function createEntity(tableName) {
     async filter(filterObj, sortField, limit) {
       warnIfNoOrg('filter');
       let query = excludeCompanies(supabase.from(tableName).select('*'), await hiddenCompanyIds(tableName));
-      query = await scopeOrg(query);
+      query = applyOrg(query, await shouldScopeOrg());
       for (const [key, val] of Object.entries(filterObj ?? {})) {
         if (val !== undefined && val !== null && val !== "null" && val !== "undefined") query = query.eq(key, val);
       }
@@ -313,7 +315,7 @@ function createEntity(tableName) {
 
     /** get(id) → single record */
     async get(id) {
-      let query = await scopeOrg(supabase.from(tableName).select('*').eq('id', id));
+      const query = applyOrg(supabase.from(tableName).select('*').eq('id', id), await shouldScopeOrg());
       const { data, error } = await withRetry(() => query.single());
       if (error) reportError('get', tableName, error);
       return mapDates(data);
@@ -372,14 +374,14 @@ function createEntity(tableName) {
     async update(id, record) {
       guardReadOnly('update', tableName);
       const payload = cleanForWrite(record);
-      let query = await scopeOrg(supabase.from(tableName).update(payload).eq('id', id));
+      let query = applyOrg(supabase.from(tableName).update(payload).eq('id', id), await shouldScopeOrg());
       let { error } = await withRetry(() => query);
       // If a column is missing from the schema cache, strip optional fields and retry once
       if (error?.message?.includes('schema cache') || error?.message?.includes('Could not find')) {
         const optional = TABLE_OPTIONAL_FIELDS[tableName];
         if (optional) {
           const stripped = Object.fromEntries(Object.entries(payload).filter(([k]) => !optional.has(k)));
-          let q2 = await scopeOrg(supabase.from(tableName).update(stripped).eq('id', id));
+          let q2 = applyOrg(supabase.from(tableName).update(stripped).eq('id', id), await shouldScopeOrg());
           ({ error } = await q2);
         }
       }
@@ -393,7 +395,7 @@ function createEntity(tableName) {
     /** delete(id) */
     async delete(id) {
       guardReadOnly('delete', tableName);
-      let query = await scopeOrg(supabase.from(tableName).delete().eq('id', id));
+      const query = applyOrg(supabase.from(tableName).delete().eq('id', id), await shouldScopeOrg());
       const { error } = await withRetry(() => query);
       if (error) reportError('delete', tableName, error);
     },
