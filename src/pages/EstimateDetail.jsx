@@ -24,6 +24,7 @@ import { PROJECT_TYPES } from "@/components/settings/ScopeTemplatesTab";
 import { renderScopeTemplate } from "@/lib/scopeTemplateEngine";
 import { apiFetch } from "@/lib/apiFetch";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import { estimateTitle } from "@/lib/estimateTitle";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -1642,6 +1643,8 @@ export default function EstimateDetail() {
   const [searchParams] = useSearchParams();
   const existingId = searchParams.get("id");
   const isNew    = searchParams.get("new") === "true" || !existingId;
+  const presetClientId = searchParams.get("client_id") || "";
+  const presetProjectId = searchParams.get("project_id") || "";
 
   const [showPicker, setShowPicker]           = useState(isNew);
   const [showAddTrade, setShowAddTrade]       = useState(false);
@@ -1679,7 +1682,8 @@ export default function EstimateDetail() {
 
   const [estimate, setEstimate] = useState({
     title: "",
-    client_id: "",
+    client_id: presetClientId,
+    project_id: presetProjectId,
     status: "draft",
     issue_date: new Date().toISOString().slice(0, 10),
     notes: "",
@@ -1947,8 +1951,17 @@ export default function EstimateDetail() {
         setEstimate(e => ({ ...e, estimate_number: estimateNumber }));
       }
 
+      const clientName = clients.find((c) => c.id === estimate.client_id)?.name || "";
+      const title = estimateTitle({
+        title: estimate.title,
+        clientName,
+        issueDate: estimate.issue_date,
+      });
+      if (title !== (estimate.title || "").trim()) setEstimate((e) => ({ ...e, title }));
+
       const payload = {
         ...estimateForSave,
+        title,
         // Convert empty strings to null for FK / nullable fields
         client_id:       estimate.client_id  || null,
         project_id:      estimate.project_id || null,
@@ -2083,9 +2096,12 @@ export default function EstimateDetail() {
   const handleCreateAmendment = async () => {
     if (!currentIdRef.current) return;
     const amendNum = amendments.length + 1;
-    const baseTitle = estimate.amendment_of
-      ? (parentEstimate?.title || estimate.title)
-      : estimate.title;
+    const clientName = clients.find((c) => c.id === estimate.client_id)?.name || "";
+    const baseTitle = estimateTitle({
+      title: estimate.amendment_of ? (parentEstimate?.title || estimate.title) : estimate.title,
+      clientName,
+      issueDate: estimate.issue_date,
+    });
     const rootId = estimate.amendment_of || currentIdRef.current;
     const created = await base44.entities.Estimate.create({
       title:            `Amendment #${amendNum} — ${baseTitle}`,
