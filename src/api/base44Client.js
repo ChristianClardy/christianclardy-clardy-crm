@@ -12,6 +12,7 @@ import { ORG_ISOLATED_TABLES, tenantIsolationOn } from '@/lib/tenantCatalog';
 import { getSelectedCompanyScope } from '@/lib/companyScope';
 import { apiFetch } from '@/lib/apiFetch';
 import { READ_ONLY_MESSAGE, blocksWrite, isReadOnly } from '@/lib/readOnly';
+import { estimateTitle } from '@/lib/estimateTitle';
 
 // ─── Entity → table name map ────────────────────────────────────────────────
 const TABLE_MAP = {
@@ -127,6 +128,32 @@ function cleanForWrite(record) {
       .filter(([k, v]) => v !== undefined && !CLIENT_ONLY_FIELDS.has(k))
       .map(([k, v]) => [k, v === '' ? null : v])
   );
+}
+
+// The estimate builder saves with title: "" until someone types one.
+// cleanForWrite turns that into null, and estimates.title is NOT NULL.
+async function estimateTitleForWrite(payload) {
+  const entered = typeof payload.title === "string" ? payload.title.trim() : "";
+  if (entered) return entered;
+  let clientName = "";
+  let projectName = "";
+  try {
+    if (payload.client_id) {
+      const { data } = await supabase.from("clients").select("name").eq("id", payload.client_id).maybeSingle();
+      clientName = data?.name || "";
+      if (!clientName) {
+        const { data: lead } = await supabase.from("leads").select("full_name").eq("id", payload.client_id).maybeSingle();
+        clientName = lead?.full_name || "";
+      }
+    }
+    if (!clientName && payload.project_id) {
+      const { data } = await supabase.from("projects").select("name").eq("id", payload.project_id).maybeSingle();
+      projectName = data?.name || "";
+    }
+  } catch {
+    // A name lookup must not block the insert. The date-only title still satisfies NOT NULL.
+  }
+  return estimateTitle({ clientName, projectName, issueDate: payload.issue_date });
 }
 
 // Map Base44-style sort field (e.g. "-created_date") → Supabase order params
@@ -348,6 +375,9 @@ function createEntity(tableName) {
       if (!payload.id && !NO_UUID_ID_TABLES.has(tableName)) {
         const id = newId();
         if (id) payload.id = id;
+      }
+      if (tableName === "estimates") {
+        payload.title = await estimateTitleForWrite(payload);
       }
       const insert = (row) => withRetry(async (attempt) => {
         const res = await supabase.from(tableName).insert(row).select().single();
