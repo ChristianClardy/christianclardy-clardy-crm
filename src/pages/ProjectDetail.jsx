@@ -67,6 +67,7 @@ import { useRolePermissions } from "@/lib/useRolePermissions";
 import { PROJECT_TAB_MODULE } from "@/lib/permissions";
 import ProjectStatusPicker from "@/components/projects/ProjectStatusPicker";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import ProjectMarginLines from "@/components/financials/ProjectMarginLines";
 
 const statusStyles = {
   planning: { label: "Planning", class: "bg-slate-100 text-slate-700" },
@@ -550,14 +551,7 @@ export default function ProjectDetail() {
                 <span className="text-slate-500">Billed to Date</span>
                 <span className="font-semibold text-slate-900">${(project.billed_to_date || 0).toLocaleString()}</span>
               </div>
-              <div className="pt-3 border-t border-slate-100">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Gross Margin</span>
-                  <span className="font-semibold text-emerald-600">
-                    ${((project.billed_to_date || 0) - (project.costs_to_date || 0)).toLocaleString()}
-                  </span>
-                </div>
-              </div>
+              <ProjectMarginLines project={project} />
             </div>
           </div>}
         </div>

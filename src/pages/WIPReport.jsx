@@ -1,11 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import moment from "moment";
 import {
   FileBarChart2,
-  Download,
   Filter,
   ChevronDown,
   ChevronRight,
@@ -15,7 +13,6 @@ import {
   AlertTriangle,
   DollarSign
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -40,7 +37,25 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { useCompanyScope, scopeFilter } from "@/lib/companyScope";
-import { projectedProfit as profitFor, withApprovedChangeOrders } from "@/lib/projectProfit";
+import { formatMarginPercent, formatProfitMoney, projectProfit as profitFor, withProfitInputs } from "@/lib/projectProfit";
+
+function ProfitFigure({ amount, margin, basis, strong = false }) {
+  if (amount == null || basis === "no_estimate") {
+    return <span className="text-slate-400">No estimate</span>;
+  }
+  return (
+    <div className={strong ? "font-semibold" : undefined}>
+      <div className={amount >= 0 ? "text-emerald-600" : "text-rose-600"}>{formatProfitMoney(amount)}</div>
+      {margin != null && <div className="text-[11px] font-normal text-slate-500">{formatMarginPercent(margin)}</div>}
+      {basis === "override" && <div className="text-[10px] font-normal text-amber-700">Manual override</div>}
+    </div>
+  );
+}
+
+function profitTotalLabel(totals) {
+  if (!totals.profitCount) return "No estimate";
+  return formatProfitMoney(totals.projectedProfit);
+}
 
 const formatCurrency = (value) => {
   if (value === undefined || value === null) return "$0";
@@ -53,7 +68,6 @@ const formatCurrency = (value) => {
 };
 
 export default function WIPReport() {
-  const navigate = useNavigate();
   const scope = useCompanyScope();
   const [allProjects, setProjects] = useState([]);
   const [allClients, setClients] = useState([]);
@@ -75,12 +89,13 @@ export default function WIPReport() {
 
   const loadData = async () => {
     try {
-      const [projectsData, clientsData, changeOrders] = await Promise.all([
+      const [projectsData, clientsData, changeOrders, estimates] = await Promise.all([
         base44.entities.Project.list("-created_date"),
         base44.entities.Client.list(),
         base44.entities.ChangeOrder.list("-created_date", 5000).catch(() => []),
+        base44.entities.Estimate.list("-updated_at", 5000).catch(() => []),
       ]);
-      setProjects(withApprovedChangeOrders(projectsData, changeOrders));
+      setProjects(withProfitInputs(projectsData, changeOrders, estimates));
       setClients(clientsData);
       // Expand all clients by default
       setExpandedClients(new Set(clientsData.map((c) => c.id)));
@@ -134,8 +149,7 @@ export default function WIPReport() {
     // Estimated total cost (using percent complete)
     const estimatedTotalCost = percentComplete > 0 ? (costsToDate / percentComplete) * 100 : costsToDate;
     
-    // Projected profit: builder fee, else 30% of contract, unless set by hand.
-    const { amount: projectedProfit, margin: profitMargin } = profitFor(project);
+    const { amount: projectedProfit, margin: profitMargin, basis: profitBasis } = profitFor({ project });
 
     return {
       contractValue,
@@ -147,8 +161,15 @@ export default function WIPReport() {
       estimatedTotalCost,
       projectedProfit,
       profitMargin,
+      profitBasis,
     };
   };
+
+  const addProfit = (totals, wip) => ({
+    projectedProfit: totals.projectedProfit + (wip.projectedProfit || 0),
+    profitCount: totals.profitCount + (wip.projectedProfit == null ? 0 : 1),
+    missingProfit: totals.missingProfit + (wip.projectedProfit == null ? 1 : 0),
+  });
 
   // Calculate client totals
   const calculateClientTotals = (clientProjects) => {
@@ -161,10 +182,10 @@ export default function WIPReport() {
           billedToDate: totals.billedToDate + wip.billedToDate,
           earnedRevenue: totals.earnedRevenue + wip.earnedRevenue,
           overUnderBilling: totals.overUnderBilling + wip.overUnderBilling,
-          projectedProfit: totals.projectedProfit + wip.projectedProfit,
+          ...addProfit(totals, wip),
         };
       },
-      { contractValue: 0, costsToDate: 0, billedToDate: 0, earnedRevenue: 0, overUnderBilling: 0, projectedProfit: 0 }
+      { contractValue: 0, costsToDate: 0, billedToDate: 0, earnedRevenue: 0, overUnderBilling: 0, projectedProfit: 0, profitCount: 0, missingProfit: 0 }
     );
   };
 
@@ -180,10 +201,12 @@ export default function WIPReport() {
           earnedRevenue: totals.earnedRevenue + clientTotals.earnedRevenue,
           overUnderBilling: totals.overUnderBilling + clientTotals.overUnderBilling,
           projectedProfit: totals.projectedProfit + clientTotals.projectedProfit,
+          profitCount: totals.profitCount + clientTotals.profitCount,
+          missingProfit: totals.missingProfit + clientTotals.missingProfit,
           projectCount: totals.projectCount + clientProjects.length,
         };
       },
-      { contractValue: 0, costsToDate: 0, billedToDate: 0, earnedRevenue: 0, overUnderBilling: 0, projectedProfit: 0, projectCount: 0 }
+      { contractValue: 0, costsToDate: 0, billedToDate: 0, earnedRevenue: 0, overUnderBilling: 0, projectedProfit: 0, profitCount: 0, missingProfit: 0, projectCount: 0 }
     );
   }, [projectsByClient]);
 
@@ -284,7 +307,13 @@ export default function WIPReport() {
             </div>
             <span className="text-sm text-slate-500">Projected Profit</span>
           </div>
-          <p className="text-2xl font-bold text-emerald-600">{formatCurrency(grandTotals.projectedProfit)}</p>
+          <p className={cn("text-2xl font-bold", !grandTotals.profitCount ? "text-slate-400" : grandTotals.projectedProfit >= 0 ? "text-emerald-600" : "text-rose-600")}>
+            {profitTotalLabel(grandTotals)}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            {grandTotals.profitCount ? "Sold price − estimate cost" : "No linked estimate"}
+            {grandTotals.missingProfit > 0 ? ` · ${grandTotals.missingProfit} without an estimate` : ""}
+          </p>
         </div>
       </div>
 
@@ -364,8 +393,11 @@ export default function WIPReport() {
                             {formatCurrency(Math.abs(clientTotals.overUnderBilling))}
                             {clientTotals.overUnderBilling >= 0 ? "" : ")"}
                           </TableCell>
-                          <TableCell className="text-right font-semibold text-emerald-600">
-                            {formatCurrency(clientTotals.projectedProfit)}
+                          <TableCell className="text-right font-semibold">
+                            <div>{profitTotalLabel(clientTotals)}</div>
+                            {clientTotals.missingProfit > 0 && clientTotals.profitCount > 0 && (
+                              <div className="text-[10px] font-normal text-slate-400">{clientTotals.missingProfit} no estimate</div>
+                            )}
                           </TableCell>
                         </TableRow>
                       </CollapsibleTrigger>
@@ -383,7 +415,7 @@ export default function WIPReport() {
                                     className="pl-8 flex items-center gap-2 text-slate-600 hover:text-amber-600"
                                   >
                                     <span>{project.name}</span>
-                                    {wip.profitMargin < 10 && wip.percentComplete > 0 && (
+                                    {wip.profitMargin != null && wip.profitMargin < 10 && wip.percentComplete > 0 && (
                                       <AlertTriangle className="w-4 h-4 text-amber-500" />
                                     )}
                                   </Link>
@@ -406,11 +438,8 @@ export default function WIPReport() {
                                   {formatCurrency(Math.abs(wip.overUnderBilling))}
                                   {wip.overUnderBilling >= 0 ? "" : ")"}
                                 </TableCell>
-                                <TableCell className={cn(
-                                  "text-right",
-                                  wip.projectedProfit >= 0 ? "text-emerald-600" : "text-rose-600"
-                                )}>
-                                  {formatCurrency(wip.projectedProfit)}
+                                <TableCell className="text-right">
+                                  <ProfitFigure amount={wip.projectedProfit} margin={wip.profitMargin} basis={wip.profitBasis} />
                                 </TableCell>
                               </TableRow>
                             );
@@ -441,8 +470,8 @@ export default function WIPReport() {
                     {formatCurrency(Math.abs(grandTotals.overUnderBilling))}
                     {grandTotals.overUnderBilling >= 0 ? "" : ")"}
                   </TableCell>
-                  <TableCell className="text-right text-emerald-400">
-                    {formatCurrency(grandTotals.projectedProfit)}
+                  <TableCell className={cn("text-right", !grandTotals.profitCount ? "text-slate-300" : grandTotals.projectedProfit >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                    {profitTotalLabel(grandTotals)}
                   </TableCell>
                 </TableRow>
               )}
@@ -476,7 +505,7 @@ export default function WIPReport() {
           </div>
           <div>
             <p className="font-medium text-slate-700">Projected Profit</p>
-            <p className="text-slate-500">The builder fee on builder-fee jobs, otherwise 30% of the contract value, unless set by hand on the project's Job Cost tab</p>
+            <p className="text-slate-500">Sold price (contract plus approved change orders) minus the linked estimate&apos;s cost. The percent is that profit divided by the sold price. A job with no estimate says &quot;No estimate.&quot; A manual override is labeled. The builder fee is not profit.</p>
           </div>
           <div>
             <p className="font-medium text-slate-700">⚠️ Warning Flag</p>
