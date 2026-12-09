@@ -110,17 +110,11 @@ export default function Dashboard() {
     : projects.filter((project) => project.company_id === selectedCompanyScope);
 
   const recentProjects = visibleProjects.slice(0, 4);
-  const timelineProjects = visibleProjects.filter(p => p.start_date);
-  const [timelineView, setTimelineView] = useState("gantt"); // "gantt" | "bars"
-  const [notesOpen, setNotesOpen] = useState(true);
-  const featureCards = [
-    { title: "Lead Pipeline", description: "Prospects and workflow stages", href: createPageUrl("CRM?tab=prospects"), icon: Users, module: "crm" },
-    { title: "Estimate Tracking", description: "Quotes, status, and totals", href: createPageUrl("Estimates"), icon: Receipt, module: "estimates" },
-    { title: "Project Tracker", description: "Schedules, progress, and status", href: createPageUrl("Projects"), icon: FolderKanban, module: "projects" },
-    { title: "Payment Tracker", description: "Draws, approvals, and paid amounts", href: createPageUrl("Payments"), icon: DollarSign, module: "payments" },
-    { title: "Document Storage", description: "Project and task files", href: createPageUrl("Documents"), icon: Paperclip, module: "documents" },
-    { title: "Task Dashboard", description: "Personal and assigned task view", href: createPageUrl("MyTodos"), icon: CheckSquare },
-  ];
+  const timelineProjects = [];
+  const awaitingPermit = visibleProjects.filter((project) => ["Needed", "Submitted", "Delayed"].includes(project.permit_status)).length;
+  const waitingMaterials = visibleProjects.filter((project) => ["Not Ordered", "Partially Ordered", "Delayed"].includes(project.material_status)).length;
+  const punchListJobs = visibleProjects.filter((project) => project.status === "punch_list").length;
+  const delayedJobs = visibleProjects.filter((project) => project.schedule_status === "Delayed" || project.permit_status === "Delayed" || project.material_status === "Delayed").length;
 
   if (loading) {
     return (
@@ -164,33 +158,23 @@ export default function Dashboard() {
 
       <TaskDeadlinePanel sheets={sheets} projects={visibleProjects} />
 
-      <div>
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-semibold" style={{ color: "#3d3530", fontFamily: "'Georgia', serif" }}>Integrated Workflows</h2>
-        </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {featureCards.map(({ title, description, href, icon: Icon, module }) => (
-            <Link
-              key={title}
-              to={href}
-              state={{ picked: true }}
-              className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${module && !can(module) ? "opacity-60" : ""}`}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="font-semibold text-slate-900 flex items-center gap-1.5">{title}{module && !can(module) && <Lock className="w-3.5 h-3.5 text-slate-400" aria-label="No access" />}</h3>
-                  <p className="mt-1 text-sm text-slate-500">{description}</p>
-                </div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
-                  <Icon className="h-5 w-5" />
-                </div>
-              </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-sm font-medium" style={{ color: "#b5965a" }}>
-                Open <ArrowRight className="h-4 w-4" />
-              </div>
-            </Link>
-          ))}
-        </div>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[
+          ["Jobs awaiting a permit", awaitingPermit],
+          ["Jobs waiting on materials", waitingMaterials],
+          ["Punch list jobs", punchListJobs],
+          ["Delayed jobs", delayedJobs],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-4">
+        <Link to={createPageUrl("MyTodos")} className="inline-flex text-sm font-medium" style={{ color: "#b5965a" }}>To-dos and notes</Link>
+        <Link to={createPageUrl("Calendar")} className="inline-flex text-sm font-medium" style={{ color: "#b5965a" }}>Calendar</Link>
+        <Link to={createPageUrl("Documents")} className="inline-flex text-sm font-medium" style={{ color: "#b5965a" }}>Documents</Link>
       </div>
 
       {/* Status Chart + Deadline Alerts */}
@@ -289,22 +273,6 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="fixed right-0 top-24 z-20 flex items-start">
-        <button
-          onClick={() => setNotesOpen(!notesOpen)}
-          className="mt-6 flex items-center gap-2 rounded-l-xl border border-r-0 border-slate-200 bg-white px-3 py-3 text-sm font-medium text-slate-600 shadow-sm hover:text-slate-900"
-        >
-          {notesOpen ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          <FileText className="h-4 w-4" />
-          <span className="hidden sm:inline">Quick Notes</span>
-        </button>
-
-        {notesOpen && (
-          <div className="w-[320px] max-w-[85vw] rounded-l-2xl border border-slate-200 bg-white p-4 shadow-xl">
-            <QuickNotes completedHideAfterHours={24} />
-          </div>
-        )}
-      </div>
     </div>
   );
 }

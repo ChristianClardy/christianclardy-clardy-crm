@@ -50,13 +50,13 @@ import { loadCompanyOperations } from "@/lib/operations/company";
 import { DISTRIBUTION_MODULE, INSTALL_MODULE } from "@/lib/turf/constants";
 import { useRolePermissions, exitPreview } from "@/lib/useRolePermissions";
 import { ROLES } from "@/lib/permissions";
-import { ROLE_MODULE_TENANT } from "@/lib/tenantCatalog";
+import { PRIMARY_NAV, EXTRA_NAV, navItemAllowed } from "@/lib/navigation";
 
 export default function Layout({ children, currentPageName }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
-  const { organization, moduleEnabled, isPlatformAdmin } = useTenant();
+  const { organization, moduleEnabled, modulesKnown, isPlatformAdmin } = useTenant();
   const [companyScope, setCompanyScope] = useState(getSelectedCompanyScope);
   const [operationsCompany, setOperationsCompany] = useState(null);
   useEffect(() => subscribeToCompanyScope(setCompanyScope), []);
@@ -81,54 +81,44 @@ export default function Layout({ children, currentPageName }) {
   });
   const { user, logout } = useAuth();
 
-  const crmPages = new Set(["CRM", "Pipeline", "CRMContacts", "CRMCompanies", "CRMActivities", "CRMDashboard"]);
-  const [crmOpen, setCrmOpen] = useState(() => crmPages.has(currentPageName));
-
-  // Every link shows for everyone; one whose module the role doesn't have
-  // (Settings → Roles & Permissions, src/lib/permissions.js) is dimmed with a
-  // lock and opens the "no access" page (ModuleGate).
+  const NAV_ICONS = {
+    Dashboard: LayoutDashboard,
+    CRM: Users,
+    Clients: Phone,
+    Estimates: Receipt,
+    Projects: FolderKanban,
+    Payments: DollarSign,
+    Automations: Send,
+    Settings: ShieldCheck,
+    Operations: CalendarRange,
+    Builder: ClipboardList,
+    BuilderPortal: HardHat,
+    Platform: Landmark,
+  };
+  const crmPages = new Set();
+  const [crmOpen, setCrmOpen] = useState(false);
   const { can, loading: permsLoading, previewing, readOnly } = useRolePermissions();
   const previewLabel = previewing ? ROLES.find((r) => r.key === previewing)?.label || previewing : null;
-  const locked = (item) => {
-    const tenantKey = ROLE_MODULE_TENANT[item.module];
-    if (tenantKey && !moduleEnabled(tenantKey)) return true;
-    return !!item.module && !permsLoading && !can(item.module);
-  };
-  const LockMark = ({ item }) => (locked(item) ? <Lock className="w-3.5 h-3.5 ml-auto opacity-70" aria-label="No access" /> : null);
-
-  const navigation = [
-    { name: "Dashboard", href: createPageUrl("Dashboard"), icon: LayoutDashboard, module: "dashboard" },
-    { name: "Sales Dashboard", href: createPageUrl("SalesDashboard"), icon: CheckSquare, module: "sales_dashboard" },
-    { name: "Projects", href: createPageUrl("Projects"), icon: FolderKanban, module: "projects" },
-    ...(showOperations ? [{ name: "Operations", href: createPageUrl("Operations"), icon: CalendarRange }] : []),
-    { name: "Builder Portal", href: createPageUrl("Builder"), icon: ClipboardList, module: "builder_portal" },
-    { name: "Subcontractor Portal", href: createPageUrl("BuilderPortal"), icon: HardHat, module: "subcontractors" },
-    {
-      name: "CRM",
-      href: createPageUrl("CRM"),
-      icon: Users,
-      module: "crm",
-      children: [
-        { name: "Pipeline", href: createPageUrl("Pipeline"), icon: Kanban },
-        { name: "Contacts", href: createPageUrl("CRMContacts"), icon: Phone },
-        { name: "Companies", href: createPageUrl("CRMCompanies"), icon: Building2 },
-        { name: "Activities", href: createPageUrl("CRMActivities"), icon: Activity },
-        { name: "CRM Dashboard", href: createPageUrl("CRMDashboard"), icon: BarChart3 },
-      ],
-    },
-    { name: "Automations", href: createPageUrl("Automations"), icon: Send, module: "automations" },
-    { name: "Calendar", href: createPageUrl("Calendar"), icon: CalendarDays, module: "calendar" },
-    { name: "Municipalities", href: createPageUrl("Municipalities"), icon: Building2, module: "municipalities" },
-    { name: "Estimates", href: createPageUrl("Estimates"), icon: Receipt, module: "estimates" },
-    { name: "Payments", href: createPageUrl("Payments"), icon: DollarSign, module: "payments" },
-    { name: "Finance", href: createPageUrl("FinanceDashboard"), icon: FileBarChart2, module: "finance" },
-    { name: "Documents", href: createPageUrl("Documents"), icon: FolderOpen, module: "documents" },
-    { name: "Reports", href: createPageUrl("Reports"), icon: FileText, module: "reports" },
-    { name: "Material Library", href: createPageUrl("MaterialLibrary"), icon: Package },
-    { name: "Workspace Items", href: createPageUrl("WorkplaceItems"), icon: Wrench, module: "workspace_items" },
-    { name: "Settings", href: createPageUrl("Settings"), icon: ShieldCheck, module: "settings" },
-    ...(isPlatformAdmin ? [{ name: "Workspaces", href: createPageUrl("Platform"), icon: Landmark }] : []),
+  const access = { can, moduleEnabled, modulesKnown, permissionsLoading: permsLoading };
+  const withIcon = (item) => ({
+    ...item,
+    href: createPageUrl(item.page),
+    icon: NAV_ICONS[item.page] || FolderKanban,
+  });
+  const primary = PRIMARY_NAV.filter((item) => navItemAllowed(item, access)).map(withIcon);
+  const extras = [
+    ...(showOperations ? [withIcon({ name: "Operations", page: "Operations" })] : []),
+    ...EXTRA_NAV.filter((item) => navItemAllowed(item, access)).map(withIcon),
   ];
+  const jobsAt = primary.findIndex((item) => item.page === "Projects");
+  const navigation = [
+    ...primary.slice(0, jobsAt + 1),
+    ...extras,
+    ...primary.slice(jobsAt + 1),
+    ...(isPlatformAdmin ? [{ name: "Workspaces", href: createPageUrl("Platform"), icon: Landmark, page: "Platform" }] : []),
+  ];
+  const locked = () => false;
+  const LockMark = () => null;
 
   const isActive = (href) => {
     const pageName = href.split('/').pop();

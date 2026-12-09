@@ -19,7 +19,7 @@ import ContractPriceDialog from "@/components/crm/ContractPriceDialog";
 import { cn } from "@/lib/utils";
 import { useCompanyScope, scopeFilter } from "@/lib/companyScope";
 import { setLeadStatus, markLeadLost, reactivateLead, ensureContactForLead, assignDesignerAndSetInDesign, updateLeadDesigner } from "@/lib/leadConversion";
-import { DEAD_LEAD_STATUSES, WON_STATUS, LEAD_STAGES, PROSPECT_THRESHOLD_STAGE } from "@/lib/leadStages";
+import { DEAD_LEAD_STATUSES, WON_STATUS, LEAD_STAGES, PROSPECT_THRESHOLD_STAGE, columnsForStages, usePipelineStages } from "@/lib/leadStages";
 
 // ─── Column definitions ───────────────────────────────────────────────────────
 
@@ -604,6 +604,8 @@ function DesignAppointmentDialog({ lead, saving, onSkip, onSave }) {
 
 export default function LeadList({ archived = false }) {
   const companyScope = useCompanyScope();
+  const pipelineStages = usePipelineStages();
+  const COLUMNS = useMemo(() => columnsForStages(pipelineStages), [pipelineStages]);
   const [leads, setLeads] = useState([]);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -779,7 +781,7 @@ export default function LeadList({ archived = false }) {
         col.key,
         kanbanLeads.filter((l) => col.match.includes(l.status || "New Lead")),
       ])
-    ), [kanbanLeads]);
+    ), [COLUMNS, kanbanLeads]);
 
   // ── Drag handlers ────────────────────────────────────────────────────────
 

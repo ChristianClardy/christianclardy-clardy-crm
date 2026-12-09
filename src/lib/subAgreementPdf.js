@@ -46,7 +46,7 @@ export function buildSubAgreementPdf(ack, { subcontractorName } = {}) {
 
   para(terms.title, { size: 15, style: "bold", gap: 1 });
   para(`Subcontractor: ${subcontractorName || "—"}`, { gap: 0 });
-  para("Applies to: All Principle Outdoor Living projects", { gap: 4 });
+  para(`Applies to: All ${terms.company_name || (terms.title || "").replace(/ Subcontractor Agreement$/, "") || "this company"} projects`, { gap: 4 });
 
   terms.requirements.forEach((r, i) => {
     room(LINE * 2);

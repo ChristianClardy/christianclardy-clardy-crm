@@ -99,7 +99,7 @@ export default function CustomerPortal({ customer }) {
     return (
       <Message>
         Welcome{customer.full_name ? `, ${customer.full_name.split(" ")[0]}` : ""}! Your project will show up here once it's set up.
-        Questions? Contact Principle Outdoor Living.
+        Questions? Contact the office.
       </Message>
     );
   }
@@ -228,7 +228,7 @@ function ProgressTab({ project, rows }) {
       <Card>
         <p className="text-sm" style={{ color: C.muted }}>
           {project.status === "completed"
-            ? "Your project is complete. Thank you for choosing Principle Outdoor Living!"
+            ? "Your project is complete. Thank you."
             : "Your project checklist will appear here once your project manager has set up the schedule."}
         </p>
       </Card>

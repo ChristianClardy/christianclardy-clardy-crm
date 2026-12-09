@@ -12,6 +12,8 @@ import { useCompanyScope, scopeFilter, getSelectedCompanyScope } from "@/lib/com
 import { parseMasterEstimateWorkbook } from "@/lib/masterEstimateImport";
 import { PROJECT_TYPES } from "@/components/settings/ScopeTemplatesTab";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import MaterialLibraryComponent from "@/components/workspace/MaterialLibrary";
+import WorkplaceItems from "./WorkplaceItems";
 
 const STATUS_STYLES = {
   draft:    { label: "Draft",    className: "bg-slate-100 text-slate-600",   icon: Clock },
@@ -30,6 +32,7 @@ export default function Estimates() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [search, setSearch] = useState("");
+  const [section, setSection] = useState(() => new URLSearchParams(window.location.search).get("tab") === "pricebook" ? "pricebook" : "list");
 
   const [dragActive, setDragActive] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -280,6 +283,19 @@ export default function Estimates() {
     </div>
   );
 
+  if (section === "pricebook") {
+    return (
+      <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setSection("list")} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600">Estimates</button>
+          <button type="button" className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white">Price book</button>
+        </div>
+        <MaterialLibraryComponent canManage />
+        <WorkplaceItems />
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative p-6 lg:p-8 max-w-6xl mx-auto space-y-6"
@@ -293,7 +309,7 @@ export default function Estimates() {
           <div className="rounded-2xl border-2 border-dashed border-amber-500 bg-white px-10 py-8 text-center shadow-xl">
             <UploadCloud className="w-10 h-10 text-amber-500 mx-auto mb-2" />
             <p className="font-semibold text-slate-900">Drop the completed estimate workbook</p>
-            <p className="text-sm text-slate-500 mt-1">Principle Outdoor Living Estimate MASTER.xlsx format</p>
+            <p className="text-sm text-slate-500 mt-1">Excel estimate workbook</p>
           </div>
         </div>
       )}
@@ -309,6 +325,10 @@ export default function Estimates() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight">Estimates</h1>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white">Estimates</button>
+            <button type="button" onClick={() => setSection("pricebook")} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600">Price book</button>
+          </div>
           <p className="text-slate-500 mt-1">{scopedEstimates.length} total estimates · drag a completed estimate workbook anywhere on this page to import it</p>
         </div>
         <div className="flex items-center gap-2">
