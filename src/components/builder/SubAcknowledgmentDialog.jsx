@@ -80,7 +80,7 @@ export default function SubAcknowledgmentDialog({ open, onOpenChange, ack, defau
           <DialogTitle>{AGREEMENT_TITLE}</DialogTitle>
         </DialogHeader>
 
-        <p className="text-sm text-slate-500 -mt-1">Signed once per company. It covers every Principle Outdoor Living job.</p>
+        <p className="text-sm text-slate-500 -mt-1">Signed once per company. It covers every job for this company.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <Label>Subcontractor</Label>

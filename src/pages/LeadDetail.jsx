@@ -10,6 +10,7 @@ import LeadFormDialog from "@/components/crm/LeadFormDialog";
 import ContractsPanel from "@/components/crm/ContractsPanel";
 import LeadFollowUpPanel from "@/components/crm/LeadFollowUpPanel";
 import ContactHistoryPanel from "@/components/crm/ContactHistoryPanel";
+import ActivitiesView from "@/components/crm/ActivitiesView";
 import LeadFiles from "@/components/files/LeadFiles";
 import MessagesPanel from "@/components/messaging/MessagesPanel";
 import NextStepsPanel from "@/components/scheduling/NextStepsPanel";
@@ -403,6 +404,11 @@ export default function LeadDetail() {
         phone={lead.phone}
         stage={lead.status}
       />
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Activity</h2>
+        <ActivitiesView leadId={lead.id} />
+      </div>
 
       <ContactHistoryPanel
         title="Communication & History"

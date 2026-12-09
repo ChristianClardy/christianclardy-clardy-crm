@@ -108,6 +108,7 @@ export function TenantProvider({ children }) {
       subscription,
       isPlatformAdmin,
       moduleEnabled,
+      modulesKnown: modules != null,
       reload: loadOrg,
       isAdmin: membership?.role === 'admin' || membership?.is_owner === true,
     }}>

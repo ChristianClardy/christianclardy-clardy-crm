@@ -174,7 +174,7 @@ export function TextLinkPanel({ link, onClose }) {
   const first = link.name.split(" ")[0];
   const [phone, setPhone] = useState(link.phone);
   const [message, setMessage] = useState(
-    `Hi${first ? ` ${first}` : ""}, this is Principle Outdoor Living. Here's your link to the ${PORTAL_BLURB[link.portal] || PORTAL_BLURB.sub}. ` +
+    `Hi${first ? ` ${first}` : ""}, here's your link to the ${PORTAL_BLURB[link.portal] || PORTAL_BLURB.sub}. ` +
     `Tap it to sign in, set a password, and add the app to your phone: ${link.url}`
   );
   const [copied, setCopied] = useState(null);

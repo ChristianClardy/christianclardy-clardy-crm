@@ -9,8 +9,10 @@ const PREVIEW_ORG_ID = '00000000-0000-4000-8000-000000000001';
 
 const screen = new URLSearchParams(window.location.search).get('screen');
 if (screen === 'workspace') window.history.replaceState(null, '', '/Settings?tab=workspace');
-if (screen === 'billing') window.history.replaceState(null, '', '/Settings?tab=billing');
-if (screen === 'platform') window.history.replaceState(null, '', '/Platform');
+else if (screen === 'billing') window.history.replaceState(null, '', '/Settings?tab=billing');
+else if (screen === 'platform') window.history.replaceState(null, '', '/Platform');
+else if (screen) window.history.replaceState(null, '', screen.startsWith('/') ? screen : `/${screen}`);
+else window.history.replaceState(null, '', '/');
 
 installTenantDemo({
   screen,

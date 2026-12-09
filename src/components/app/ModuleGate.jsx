@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { ShieldOff } from "lucide-react";
 import { useRolePermissions } from "@/lib/useRolePermissions";
 import { PAGE_MODULE, LANDING_ORDER } from "@/lib/permissions";
-import { PAGE_TENANT_MODULE } from "@/lib/tenantCatalog";
+import { pageAllowed } from "@/lib/navigation";
 import { useTenant } from "@/lib/TenantContext";
 import { createPageUrl } from "@/utils";
 
@@ -12,10 +12,9 @@ import { createPageUrl } from "@/utils";
 // they picked it from the sidebar (where locked pages still show).
 export default function ModuleGate({ page, children }) {
   const { can, loading } = useRolePermissions();
-  const { moduleEnabled, subscription } = useTenant();
+  const { moduleEnabled, modulesKnown, subscription } = useTenant();
   const location = useLocation();
-  const tenantModule = PAGE_TENANT_MODULE[page];
-  if (tenantModule && !moduleEnabled(tenantModule)) {
+  if (!pageAllowed({ page, can: () => true, moduleEnabled, modulesKnown })) {
     const lapsed = subscription && !["trialing", "active", "comped"].includes(subscription.status);
     return (
       <div className="max-w-md mx-auto p-10 text-center space-y-3">

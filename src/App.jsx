@@ -3,7 +3,8 @@ import { ConfirmDialogHost } from "@/components/ui/confirm-dialog"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { pagesConfig } from './pages.config'
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
+import { LEGACY_REDIRECTS } from '@/lib/navigation';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { TenantProvider, useTenant } from '@/lib/TenantContext';
@@ -159,6 +160,9 @@ const AuthenticatedApp = () => {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (
+        <Route key={from} path={from} element={<Navigate to={to} replace />} />
+      ))}
       <Route path="/" element={
         <LayoutWrapper currentPageName={mainPageKey}>
           <MainPage />
@@ -209,7 +213,7 @@ const NoAccess = () => {
       <div className="max-w-sm text-center space-y-4">
         <h1 className="text-xl font-bold" style={{ color: "#3d3530" }}>No access yet</h1>
         <p className="text-sm" style={{ color: "#7a6e66" }}>
-          {user?.email} isn't set up in Clardy. Ask your Principle Outdoor Living admin to send you an invite, then sign in with the link in that email.
+          {user?.email} isn't set up in this workspace. Ask an admin to send you an invite, then sign in with the link in that email.
         </p>
         <button onClick={() => logout()} className="text-sm font-semibold hover:underline" style={{ color: "#b5965a" }}>Sign out</button>
       </div>
@@ -223,7 +227,7 @@ const PmPortalApp = ({ pmUser }) => (
       <Builder pm={pmUser} />
     ) : (
       <div className="max-w-md mx-auto p-8 text-center text-sm" style={{ color: "#7a6e66" }}>
-        Your Builder Portal access has been turned off. Contact the Principle Outdoor Living office if you think this is a mistake.
+        Your Builder Portal access has been turned off. Contact the office if you think this is a mistake.
       </div>
     )}
   </SubPortalLayout>
@@ -235,7 +239,7 @@ const CustomerPortalApp = ({ customerUser }) => (
       <CustomerPortal customer={customerUser} />
     ) : (
       <div className="max-w-md mx-auto p-8 text-center text-sm" style={{ color: "#7a6e66" }}>
-        Your Customer Portal access has been turned off. Contact Principle Outdoor Living if you think this is a mistake.
+        Your Customer Portal access has been turned off. Contact the office if you think this is a mistake.
       </div>
     )}
   </SubPortalLayout>
@@ -247,7 +251,7 @@ const SubPortalApp = ({ portalUser }) => (
       <BuilderPortal portal={portalUser} />
     ) : (
       <div className="max-w-md mx-auto p-8 text-center text-sm" style={{ color: "#7a6e66" }}>
-        Your Subcontractor Portal access has been turned off. Contact your Principle Outdoor Living project manager if you think this is a mistake.
+        Your Subcontractor Portal access has been turned off. Contact your project manager if you think this is a mistake.
       </div>
     )}
   </SubPortalLayout>

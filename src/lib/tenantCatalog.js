@@ -11,8 +11,6 @@ export const TENANT_MODULES = [
   { key: "install", label: "Install tracking", group: "Jobs", description: "Crew installs. Turns on with the Turf'n Texas install module." },
   { key: "invoicing", label: "Invoicing", group: "Money", description: "Invoices, payments, and finance. Job payments stay the record of truth." },
   { key: "distribution", label: "Distribution & inventory", group: "Operations", description: "Warehouses, stock, and deliveries. Turns on with the distribution module." },
-  { key: "purchasing", label: "Purchasing", group: "Operations", description: "Purchase orders and vendors." },
-  { key: "time_tracking", label: "Time tracking", group: "Operations", description: "Payroll-ready time. No payroll run in this release." },
   { key: "documents", label: "Documents", group: "Office", description: "Files, contracts, and templates." },
   { key: "calendar", label: "Calendar", group: "Office", description: "Schedule and appointments." },
 ];

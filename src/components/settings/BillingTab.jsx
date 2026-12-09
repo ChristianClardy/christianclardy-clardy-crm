@@ -9,7 +9,7 @@ import { Loader2 } from "lucide-react";
 const PLAN_BLURB = {
   starter: "CRM, jobs, estimates, and invoices. 5 seats.",
   professional: "Adds messaging, subs, and distribution. 25 seats. 14-day trial for new workspaces.",
-  enterprise: "Every module, including install tracking, purchasing, and time tracking. The founding workspace is on this plan at no charge.",
+  enterprise: "Every module that is built today, including install tracking. Purchasing and time tracking are not part of this release. The founding workspace is on this plan at no charge.",
 };
 
 export default function BillingTab() {

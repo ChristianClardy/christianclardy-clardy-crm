@@ -25,7 +25,7 @@ export default function JoinPortal() {
     const token = new URLSearchParams(window.location.search).get('t');
     (async () => {
       try {
-        if (!token) throw new Error('This link is missing its code. Ask Principle Outdoor Living to text you a new one.');
+        if (!token) throw new Error('This link is missing its code. Ask the office to text you a new one.');
         const res = await fetch('/api/invite?action=redeem', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -62,7 +62,7 @@ export default function JoinPortal() {
             <HardHat className="w-6 h-6" style={{ color: '#b5965a' }} />
           </div>
           <h1 className="text-2xl font-bold tracking-wide" style={{ color: '#3d3530' }}>{PORTAL_TITLE[account?.portal] || 'Subcontractor Portal'}</h1>
-          <p className="text-sm mt-1" style={{ color: '#7a6e66' }}>Principle Outdoor Living</p>
+          <p className="text-sm mt-1" style={{ color: '#7a6e66' }}>Subcontractor portal</p>
         </div>
 
         {!error && <SetupProgress steps={STEPS} current={step} />}

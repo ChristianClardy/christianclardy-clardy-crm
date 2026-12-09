@@ -99,7 +99,7 @@ const SECTIONS = [
   { key: "tasks", label: "Task Status", icon: ClipboardList },
 ];
 
-export default function Reports() {
+export default function Reports({ embedded = false }) {
   const companyScope = useCompanyScope();
   const [projectsRaw, setProjects] = useState([]);
   const [clientsRaw, setClients] = useState([]);
@@ -230,7 +230,7 @@ export default function Reports() {
     <div className="p-6 lg:p-10 max-w-5xl mx-auto space-y-8" style={{ backgroundColor: "#f5f0eb", minHeight: "100vh" }}>
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold tracking-tight" style={{ color: "#3d3530", fontFamily: "'Georgia', serif" }}>Project Reports</h1>
+        {!embedded && <h1 className="text-3xl font-bold tracking-tight" style={{ color: "#3d3530", fontFamily: "'Georgia', serif" }}>Project Reports</h1>}
         <div className="flex items-center gap-2 mt-2">
           <div className="h-px w-8" style={{ backgroundColor: "#b5965a" }} />
           <p className="text-sm" style={{ color: "#7a6e66" }}>Generate status reports straight from live project data.</p>

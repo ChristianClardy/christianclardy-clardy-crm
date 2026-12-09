@@ -464,7 +464,7 @@ function TaskRow({ task, leadMap, dealMap, onComplete }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function ActivitiesView() {
+export default function ActivitiesView({ leadId = "" } = {}) {
   const [activities, setActivities] = useState([]);
   const [leads, setLeads] = useState([]);
   const [deals, setDeals] = useState([]);
@@ -514,9 +514,10 @@ export default function ActivitiesView() {
 
   const feedActivities = useMemo(() => {
     let list = activities;
+    if (leadId) list = list.filter((a) => a.lead_id === leadId);
     if (typeFilter !== "all") list = list.filter((a) => a.type === typeFilter);
     return filterByDate(list, "created_at");
-  }, [activities, typeFilter, dateFilter]);
+  }, [activities, typeFilter, dateFilter, leadId]);
 
   const taskQueue = useMemo(() => {
     const tasks = activities

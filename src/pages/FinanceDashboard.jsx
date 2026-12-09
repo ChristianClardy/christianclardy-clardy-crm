@@ -73,7 +73,7 @@ function ProjectLink({ project, navigate }) {
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────────
-export default function FinanceDashboard() {
+export default function FinanceDashboard({ embedded = false }) {
   const navigate = useNavigate();
   const companyScope = useCompanyScope();
   const [tab, setTab] = useState("overview");
@@ -255,10 +255,12 @@ export default function FinanceDashboard() {
       <ProjectedProfitDialog project={profitProject} open={!!profitProject} onClose={() => setProfitProject(null)} onSaved={load} />
 
       {/* Header */}
+      {!embedded && (
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Finance</h1>
         <p className="mt-1 text-slate-500">Company-wide financial position across all active jobs.</p>
       </div>
+      )}
 
       {/* Tab nav */}
       <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">

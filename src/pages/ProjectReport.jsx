@@ -144,7 +144,7 @@ export default function ProjectReport() {
           <div className="flex items-center gap-3">
             {company?.logo_url && <img src={company.logo_url} alt="" className="h-12 w-auto object-contain" />}
             <div>
-              <p className="text-base font-bold" style={{ color: "#3d3530" }}>{company?.name || "Principle Outdoor Living"}</p>
+              <p className="text-base font-bold" style={{ color: "#3d3530" }}>{company?.name || "Your company"}</p>
               <p className="text-xs text-slate-500">{[company?.address, company?.phone, company?.email].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
@@ -296,7 +296,7 @@ export default function ProjectReport() {
           </Section>
         )}
 
-        <p className="pt-2 text-center text-[10px] text-slate-400">{company?.name || "Principle Outdoor Living"} · Project overview for {title} · {date(new Date().toISOString())}</p>
+        <p className="pt-2 text-center text-[10px] text-slate-400">{company?.name || "Your company"} · Project overview for {title} · {date(new Date().toISOString())}</p>
       </div>
     </div>
   );
