@@ -3,7 +3,9 @@ import ReactDOM from 'react-dom/client';
 import App from '@/App.jsx';
 import '@/index.css';
 import { installTenantDemo } from '@/lib/tenantPreview';
-import { FOUNDING_ORG_ID, TENANT_MODULES } from '@/lib/tenantCatalog';
+import { TENANT_MODULES } from '@/lib/tenantCatalog';
+
+const PREVIEW_ORG_ID = '00000000-0000-4000-8000-000000000001';
 
 const screen = new URLSearchParams(window.location.search).get('screen');
 if (screen === 'workspace') window.history.replaceState(null, '', '/Settings?tab=workspace');
@@ -13,7 +15,7 @@ if (screen === 'platform') window.history.replaceState(null, '', '/Platform');
 installTenantDemo({
   screen,
   isPlatformAdmin: true,
-  organization: { id: FOUNDING_ORG_ID, name: 'Clardy Construction, LLC', slug: 'clardy' },
+  organization: { id: PREVIEW_ORG_ID, name: 'Sample Construction', slug: 'sample' },
   membership: { role: 'admin', is_owner: true, status: 'active' },
   subscription: { plan_key: 'enterprise', status: 'comped' },
   modules: TENANT_MODULES.map((mod) => ({
@@ -46,7 +48,7 @@ installTenantDemo({
     price_list_items: [{ id: 'i1', name: 'St. Augustine sod', unit_price: 0.42, unit: 'sqft' }],
   }],
   directory: [
-    { organization_id: FOUNDING_ORG_ID, name: 'Clardy Construction, LLC', slug: 'clardy', plan_key: 'enterprise', status: 'comped', member_count: 8, enabled_modules: 12 },
+    { organization_id: PREVIEW_ORG_ID, name: 'Sample Construction', slug: 'sample', plan_key: 'enterprise', status: 'comped', member_count: 8, enabled_modules: 12 },
     { organization_id: '22222222-2222-4222-8222-222222222222', name: 'North Star Pools', slug: 'north-star-pools', plan_key: 'professional', status: 'trialing', member_count: 2, enabled_modules: 10 },
   ],
 });

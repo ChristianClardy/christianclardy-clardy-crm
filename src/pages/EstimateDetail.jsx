@@ -1227,7 +1227,7 @@ function ClientEstimateModal({ estimate, client, items, company, onClose, sectio
     previewGroupMap[key].items.push(item);
   }
   const trades = Object.values(previewGroupMap).filter(g => g.items.length > 0);
-  const companyName = company?.invoice_company_name || company?.name || "Clardy.io";
+  const companyName = company?.invoice_company_name || company?.name || "";
   const accentHex = company?.invoice_accent_color || company?.color || "#b5965a";
 
   const colSpanTotal = 1 + (opts.showQty ? 1 : 0) + (opts.showUnitPrice ? 1 : 0);

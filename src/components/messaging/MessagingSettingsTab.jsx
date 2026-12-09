@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, Loader2, Send, Trash2, XCircle } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,7 +68,12 @@ export default function MessagingSettingsTab() {
     });
   }, [companyId, companies]);
 
-  const loadOptOuts = () => supabase.from("message_opt_outs").select("*").order("created_at", { ascending: false }).limit(500).then(({ data }) => setOptOuts(data || []));
+  const loadOptOuts = () => {
+    let query = supabase.from("message_opt_outs").select("*").order("created_at", { ascending: false }).limit(500);
+    const orgId = getCurrentOrgId();
+    if (orgId) query = query.eq("organization_id", orgId);
+    return query.then(({ data }) => setOptOuts(data || []));
+  };
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setSaved(false); };
 
   const save = async () => {
