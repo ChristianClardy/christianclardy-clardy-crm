@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { getCurrentOrgId } from "@/api/base44Client";
 import { useCompanyScope } from "@/lib/companyScope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -303,6 +304,8 @@ export default function PaymentScheduleTemplatesTab() {
   const load = async () => {
     setLoading(true);
     let q = supabase.from("payment_schedule_templates").select("*").order("name");
+    const orgId = getCurrentOrgId();
+    if (orgId) q = q.eq("organization_id", orgId);
     if (companyId) q = q.eq("company_id", companyId);
     const { data } = await q;
     setTemplates(data || []);

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { confirmAction } from "@/components/ui/confirm-dialog";
-import { TURF_COMPANY_ID } from "@/lib/turf/constants";
+import { isTurfBrand } from "@/lib/turf/constants";
 import { operationsColumnsReady, saveCompanyOperations } from "@/lib/operations/company";
 
 const emptyForm = { name: "", code: "", color: "", notes: "", is_active: true };
@@ -122,7 +122,7 @@ export default function CompanyManager() {
                       disabled={!columnsReady}
                       onChange={(value) => setOperations(company, { operations_enabled: value, operations_distribution: value ? company.operations_distribution === true : false })}
                     />
-                    {company.id === TURF_COMPANY_ID ? (
+                    {isTurfBrand(company) ? (
                       <p className="text-xs text-slate-500">Distribution on this company reads the existing turf orders and products, including the Midland draft. The section is labeled Distribution.</p>
                     ) : (
                       <Flag

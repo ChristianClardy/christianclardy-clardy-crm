@@ -1,10 +1,6 @@
-import { supabase } from "@/lib/supabase";
-
-// Clardy Construction, LLC. Same id as staff_org_id() in the database.
-export const FOUNDING_ORG_ID = "2c9485d2-9b17-48d4-bea7-72770c1e9eb9";
-
 // Modules a tenant can turn on. distribution and install are the slots for
-// the Turf'n Texas work (inventory/deliveries, and job installs).
+// install jobs and wholesale orders. Which company uses them comes from the
+// company record, not from a fixed id.
 export const TENANT_MODULES = [
   { key: "crm", label: "CRM", group: "Sales", description: "Leads, pipeline, contacts, and clients." },
   { key: "estimating", label: "Estimating", group: "Sales", description: "Estimates and price lists." },
@@ -54,9 +50,11 @@ export const ROLE_MODULE_TENANT = {
   calendar: "calendar",
 };
 
-// Tables that have organization_id once migration 065 has run. The client
-// filters these only after tenant_isolation_enabled() exists, so today's
-// database (migration not applied) is unchanged.
+// Every tenant-owned table. The client always filters these by the signed-in
+// workspace. It does not ask tenant_isolation_enabled() first. Tables that
+// are not a workspace's business data (organizations, billing_plans,
+// platform_admins) stay off this list. organization_members is filtered by
+// the caller's own user id at the call site.
 export const ORG_ISOLATED_TABLES = new Set([
   "allowances_templates", "assemblies", "attachments", "barrier_daily_logs",
   "calendar_events", "calendar_feed_tokens", "change_orders", "chat_messages",
@@ -84,16 +82,6 @@ export const ORG_ISOLATED_TABLES = new Set([
   "distribution_products", "distribution_settings", "distribution_supplier_purchases",
   "operations_jobs",
 ]);
-
-let isolationPromise = null;
-export function tenantIsolationOn() {
-  if (!isolationPromise) {
-    isolationPromise = supabase.rpc("tenant_isolation_enabled")
-      .then(({ data, error }) => !error && data === true)
-      .catch(() => false);
-  }
-  return isolationPromise;
-}
 
 export const STRIPE_ENV_KEYS = [
   "STRIPE_SECRET_KEY",

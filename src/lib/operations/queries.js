@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { CLARDY_ORG_ID, TURF_COMPANY_ID } from "@/lib/turf/constants";
+import { isTurfBrand } from "@/lib/turf/constants";
 import { isMissingTurfSchema } from "@/lib/turf/queries";
 import { newId } from "@/lib/turf/schedule";
 
@@ -32,9 +32,16 @@ function dateOrNull(value) {
   return String(value).slice(0, 10);
 }
 
-function assertGeneric(companyId) {
-  if (companyId === TURF_COMPANY_ID) {
-    throw new Error("Turf'n Texas keeps its orders in the turf tables.");
+const MISSING_ORG = "This company is not tied to a workspace. The change was not saved.";
+
+function requireOrg(organizationId) {
+  if (!organizationId) throw new Error(MISSING_ORG);
+  return organizationId;
+}
+
+function assertGeneric(company) {
+  if (isTurfBrand(company)) {
+    throw new Error(`${company.name || "This company"} keeps its orders in the turf tables.`);
   }
 }
 
@@ -51,11 +58,12 @@ function defaultSettings(company) {
   };
 }
 
-async function loadPayments(companyId) {
+async function loadPayments(companyId, orgId) {
   const full = "id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, turf_order_id, turf_install_job_id, distribution_order_id, operations_job_id, company_id";
-  let payments = await supabase.from("payments").select(full).eq("company_id", companyId);
+  const scoped = (query) => (orgId ? query.eq("organization_id", orgId) : query);
+  let payments = await scoped(supabase.from("payments").select(full).eq("company_id", companyId));
   if (payments.error && isMissingTurfSchema(payments.error)) {
-    payments = await supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, company_id").eq("company_id", companyId);
+    payments = await scoped(supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, company_id").eq("company_id", companyId));
   }
   fail(payments.error);
   return payments.data || [];
@@ -64,13 +72,15 @@ async function loadPayments(companyId) {
 // Projects, sold leads, and estimates for this company, plus generic
 // orders when distribution is on. Turf'n Texas does not use this loader.
 export async function loadOperations(companyId, { distribution = false, company = null } = {}) {
-  assertGeneric(companyId);
+  assertGeneric(company);
+  const orgId = company?.organization_id || null;
+  const scoped = (query) => (orgId ? query.eq("organization_id", orgId) : query);
   const [jobs, leads, projects, estimates, events, profile] = await Promise.all([
-    readOptional(supabase.from("operations_jobs").select(JOB_COLUMNS).eq("company_id", companyId).order("created_at")),
-    supabase.from("leads").select("id, full_name, status, company_id, property_address, address, next_action, estimated_budget, phone, email, project_description, notes, linked_contact_id").eq("company_id", companyId),
-    supabase.from("projects").select("id, name, status, company_id, address, contract_value, costs_to_date, start_date, end_date, project_manager, client_id, notes").eq("company_id", companyId),
-    supabase.from("estimates").select("id, title, status, company_id, project_id, client_id, total, issue_date, notes").eq("company_id", companyId),
-    supabase.from("calendar_events").select("id, title, start_datetime, project_id, linked_project_id, lead_id, company_id").eq("company_id", companyId),
+    readOptional(scoped(supabase.from("operations_jobs").select(JOB_COLUMNS).eq("company_id", companyId)).order("created_at")),
+    scoped(supabase.from("leads").select("id, full_name, status, company_id, property_address, address, next_action, estimated_budget, phone, email, project_description, notes, linked_contact_id").eq("company_id", companyId)),
+    scoped(supabase.from("projects").select("id, name, status, company_id, address, contract_value, costs_to_date, start_date, end_date, project_manager, client_id, notes").eq("company_id", companyId)),
+    scoped(supabase.from("estimates").select("id, title, status, company_id, project_id, client_id, total, issue_date, notes").eq("company_id", companyId)),
+    scoped(supabase.from("calendar_events").select("id, title, start_datetime, project_id, linked_project_id, lead_id, company_id").eq("company_id", companyId)),
     company
       ? Promise.resolve({ data: company, error: null })
       : supabase.from("company_profiles").select("id, name, address, organization_id").eq("id", companyId).maybeSingle(),
@@ -90,11 +100,11 @@ export async function loadOperations(companyId, { distribution = false, company 
   let distributionReady = false;
   if (distribution) {
     const [settingsRow, customerRows, productRows, orderRows, purchaseRows] = await Promise.all([
-      readOptional(supabase.from("distribution_settings").select("*").eq("company_id", companyId).maybeSingle()),
-      readOptional(supabase.from("distribution_customers").select("*").eq("company_id", companyId).order("name")),
-      readOptional(supabase.from("distribution_products").select("*").eq("company_id", companyId).order("sort_order")),
-      readOptional(supabase.from("distribution_orders").select(ORDER_COLUMNS).eq("company_id", companyId).order("created_at", { ascending: false })),
-      readOptional(supabase.from("distribution_supplier_purchases").select("*").eq("company_id", companyId).order("created_at")),
+      readOptional(scoped(supabase.from("distribution_settings").select("*").eq("company_id", companyId)).maybeSingle()),
+      readOptional(scoped(supabase.from("distribution_customers").select("*").eq("company_id", companyId)).order("name")),
+      readOptional(scoped(supabase.from("distribution_products").select("*").eq("company_id", companyId)).order("sort_order")),
+      readOptional(scoped(supabase.from("distribution_orders").select(ORDER_COLUMNS).eq("company_id", companyId)).order("created_at", { ascending: false })),
+      readOptional(scoped(supabase.from("distribution_supplier_purchases").select("*").eq("company_id", companyId)).order("created_at")),
     ]);
     distributionReady = settingsRow !== null || customerRows !== null || orderRows !== null;
     settings = settingsRow;
@@ -105,14 +115,14 @@ export async function loadOperations(companyId, { distribution = false, company 
     const orderIds = orders.map((order) => order.id);
     if (orderIds.length && distributionReady) {
       const lineRows = await readOptional(
-        supabase.from("distribution_order_lines").select("*").in("order_id", orderIds).order("sort_order"),
+        scoped(supabase.from("distribution_order_lines").select("*").in("order_id", orderIds)).order("sort_order"),
       );
       const ids = new Set(orderIds);
       lines = (lineRows || []).filter((line) => ids.has(line.order_id));
     }
   }
 
-  const payments = await loadPayments(companyId);
+  const payments = await loadPayments(companyId, orgId);
   const profileRow = profile.data;
   return {
     settings: settings || defaultSettings(profileRow),
@@ -128,23 +138,23 @@ export async function loadOperations(companyId, { distribution = false, company 
     events: events.data || [],
     payments,
     company: profileRow,
-    organizationId: profileRow?.organization_id || CLARDY_ORG_ID,
+    organizationId: profileRow?.organization_id || orgId || null,
     schemaReady: jobs !== null,
     distributionReady: distribution ? distributionReady : true,
   };
 }
 
 function orgOf(model) {
-  return model?.organizationId || CLARDY_ORG_ID;
+  return requireOrg(model?.organizationId || model?.company?.organization_id);
 }
 
-export async function saveOperationsJob(companyId, job, organizationId) {
-  assertGeneric(companyId);
+export async function saveOperationsJob(companyId, job, organizationId, company) {
+  assertGeneric(company);
   const stage = STAGES.has(job.stage) ? job.stage : "approved";
   const row = {
     id: job.id || newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     name: job.name || "Job",
     customer_name: job.customer_name || null,
     address: job.address || null,
@@ -165,12 +175,12 @@ export async function saveOperationsJob(companyId, job, organizationId) {
   return row;
 }
 
-export async function saveDistributionOrder(companyId, order, lines, organizationId) {
-  assertGeneric(companyId);
+export async function saveDistributionOrder(companyId, order, lines, organizationId, company) {
+  assertGeneric(company);
   const row = {
     id: order.id || newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     customer_id: order.customer_id || null,
     order_number: order.order_number || "Order",
     status: order.status || "quote",
@@ -220,12 +230,12 @@ export async function saveDistributionOrder(companyId, order, lines, organizatio
   return row;
 }
 
-export async function saveDistributionCustomer(companyId, customer, organizationId) {
-  assertGeneric(companyId);
+export async function saveDistributionCustomer(companyId, customer, organizationId, company) {
+  assertGeneric(company);
   const row = {
     id: customer.id || newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     name: customer.name || "Customer",
     contact_name: customer.contact_name || null,
     phone: customer.phone || null,
@@ -238,14 +248,14 @@ export async function saveDistributionCustomer(companyId, customer, organization
   return row;
 }
 
-export async function saveDistributionProduct(companyId, product, organizationId) {
-  assertGeneric(companyId);
+export async function saveDistributionProduct(companyId, product, organizationId, company) {
+  assertGeneric(company);
   const cost = numeric(product.cost);
   const sell = numeric(product.sell_price);
   const row = {
     id: product.id || newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     name: product.name || "Product",
     category: product.category || null,
     unit: product.unit || null,
@@ -264,12 +274,12 @@ export async function saveDistributionProduct(companyId, product, organizationId
   return row;
 }
 
-export async function saveDistributionPurchase(companyId, purchase, organizationId) {
-  assertGeneric(companyId);
+export async function saveDistributionPurchase(companyId, purchase, organizationId, company) {
+  assertGeneric(company);
   const row = {
     id: purchase.id || newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     order_id: purchase.order_id || null,
     supplier_name: purchase.supplier_name || "Supplier",
     po_number: purchase.po_number || null,
@@ -282,17 +292,17 @@ export async function saveDistributionPurchase(companyId, purchase, organization
   return row;
 }
 
-export async function deleteDistributionPurchase(companyId, id) {
-  assertGeneric(companyId);
+export async function deleteDistributionPurchase(companyId, id, company) {
+  assertGeneric(company);
   const { error } = await supabase.from("distribution_supplier_purchases").delete().eq("id", id).eq("company_id", companyId);
   fail(error);
 }
 
-export async function saveDistributionSettings(companyId, settings, organizationId) {
-  assertGeneric(companyId);
+export async function saveDistributionSettings(companyId, settings, organizationId, company) {
+  assertGeneric(company);
   const row = {
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     company_name: settings.company_name || "Company",
     remit_name: settings.remit_name || "",
     remit_address: settings.remit_address || null,
@@ -308,12 +318,12 @@ export async function saveDistributionSettings(companyId, settings, organization
 
 // A payment row is the record of money collected. This does not email or
 // text, and it does not set turf_order_id, so it cannot land on Turf'n Texas.
-export async function recordOperationsPayment(companyId, payload, organizationId) {
-  assertGeneric(companyId);
+export async function recordOperationsPayment(companyId, payload, organizationId, company) {
+  assertGeneric(company);
   const row = {
     id: newId(),
     company_id: companyId,
-    organization_id: organizationId || CLARDY_ORG_ID,
+    organization_id: requireOrg(organizationId),
     amount_received: numeric(payload.amount) ?? 0,
     payment_date: dateOrNull(payload.date),
     payment_method: payload.method || "Check",
@@ -334,7 +344,7 @@ export async function recordOperationsPayment(companyId, payload, organizationId
 // Files an operations job. Does not update the lead or the project status.
 export async function persistOperationsSchedule(model, entry, patch) {
   const companyId = model?.company?.id;
-  assertGeneric(companyId);
+  assertGeneric(model?.company);
   const organizationId = orgOf(model);
   if (entry.kind === "order") {
     const order = (model.orders || []).find((row) => row.id === entry.recordId);
@@ -347,7 +357,7 @@ export async function persistOperationsSchedule(model, entry, patch) {
       status: patch.status ?? order.status,
       notes: patch.notes ?? order.notes,
       next_action: patch.nextAction ?? order.next_action,
-    }, (model.lines || []).filter((line) => line.order_id === order.id), organizationId);
+    }, (model.lines || []).filter((line) => line.order_id === order.id), organizationId, model.company);
     return;
   }
   if (entry.kind === "job") {
@@ -361,7 +371,7 @@ export async function persistOperationsSchedule(model, entry, patch) {
       stage: patch.status ?? job.stage,
       notes: patch.notes ?? job.notes,
       next_action: patch.nextAction ?? job.next_action,
-    }, organizationId);
+    }, organizationId, model.company);
     return;
   }
   const date = Object.prototype.hasOwnProperty.call(patch, "date") ? (patch.date || null) : entry.date;
@@ -381,5 +391,5 @@ export async function persistOperationsSchedule(model, entry, patch) {
     cost_amount: entry.cost ?? null,
     materials: entry.materials || "",
     distribution_order_id: null,
-  }, organizationId);
+  }, organizationId, model.company);
 }

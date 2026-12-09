@@ -30,7 +30,7 @@ export default function Operations() {
   const [model, setModel] = useState(null);
   const [error, setError] = useState("");
 
-  const variant = operationsVariant(scope);
+  const variant = company ? operationsVariant(company) : null;
   const turfModulesOn = moduleEnabled(INSTALL_MODULE) || moduleEnabled(DISTRIBUTION_MODULE);
   const allowed = company
     ? showOperationsNav({
@@ -60,7 +60,7 @@ export default function Operations() {
     if (!allowed || variant === "turf" || !company?.id) return undefined;
     let live = true;
     const distribution = distributionSection({
-      companyId: company.id,
+      company,
       operationsDistribution: company.operations_distribution,
       distributionModule: false,
     });
@@ -97,7 +97,7 @@ export default function Operations() {
     );
   }
   if (variant === "turf") {
-    return <Turf presentation="operations" companyName={company.name || "Turf'n Texas"} />;
+    return <Turf presentation="operations" company={company} companyName={company.name || "Turf'n Texas"} />;
   }
   if (!model) {
     if (error) return <div className="mx-auto max-w-xl p-10 text-sm text-red-700">{error}</div>;
@@ -141,14 +141,14 @@ export default function Operations() {
         title="Operations"
         description="Schedule, unscheduled jobs, and distribution for this company. Distribution lists this company's orders and products. Payments recorded here are the money collected. A price that is not on file stays blank."
         onSchedulePatch={(entry, patch) => run(() => persistOperationsSchedule(model, entry, patch))}
-        onSaveJob={(job) => run(() => saveOperationsJob(company.id, job, org))}
-        onSaveOrder={(order, lines) => run(() => saveDistributionOrder(company.id, order, lines, org))}
-        onSaveCustomer={(customer) => run(() => saveDistributionCustomer(company.id, customer, org))}
-        onSaveProduct={(product) => run(() => saveDistributionProduct(company.id, product, org))}
-        onSavePurchase={(purchase) => run(() => saveDistributionPurchase(company.id, purchase, org))}
-        onDeletePurchase={(id) => run(() => deleteDistributionPurchase(company.id, id))}
-        onSaveSettings={(settings) => run(() => saveDistributionSettings(company.id, settings, org))}
-        onRecordPayment={(payload) => run(() => recordOperationsPayment(company.id, payload, org))}
+        onSaveJob={(job) => run(() => saveOperationsJob(company.id, job, org, company))}
+        onSaveOrder={(order, lines) => run(() => saveDistributionOrder(company.id, order, lines, org, company))}
+        onSaveCustomer={(customer) => run(() => saveDistributionCustomer(company.id, customer, org, company))}
+        onSaveProduct={(product) => run(() => saveDistributionProduct(company.id, product, org, company))}
+        onSavePurchase={(purchase) => run(() => saveDistributionPurchase(company.id, purchase, org, company))}
+        onDeletePurchase={(id) => run(() => deleteDistributionPurchase(company.id, id, company))}
+        onSaveSettings={(settings) => run(() => saveDistributionSettings(company.id, settings, org, company))}
+        onRecordPayment={(payload) => run(() => recordOperationsPayment(company.id, payload, org, company))}
       />
     </>
   );

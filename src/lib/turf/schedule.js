@@ -1,4 +1,4 @@
-import { TURF_COMPANY_ID, stageLabel } from "./constants.js";
+import { stageLabel } from "./constants.js";
 import { sumPayments } from "./money.js";
 import { isSoldEstimate, isSoldLead, projectToInstallStage } from "./stages.js";
 
@@ -298,7 +298,7 @@ export function applySchedulePatch(model, entry, patch = {}) {
   }
   const job = {
     id: patch.newId || newId(),
-    company_id: TURF_COMPANY_ID,
+    company_id: model.company?.id || null,
     lead_id: entry.kind === "lead" ? entry.recordId : null,
     project_id: entry.kind === "project" ? entry.recordId : null,
     name: entry.title,

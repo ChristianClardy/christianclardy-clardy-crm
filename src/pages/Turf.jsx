@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchMyCompanyAccess } from "@/lib/companyAccess";
-import { canSeeTurf, DEFAULT_SETTINGS, DISTRIBUTION_MODULE, INSTALL_MODULE, TURF_COMPANY_ID, TURF_COMPANY_NAME } from "@/lib/turf/constants";
+import { DISTRIBUTION_MODULE, INSTALL_MODULE, isTurfBrand, TURF_COMPANY_NAME } from "@/lib/turf/constants";
 import { supabase } from "@/lib/supabase";
 import { useTenant } from "@/lib/TenantContext";
 import { applyCustomer, applyJob, applyOrder, applyPayment, applyProduct, applyPurchase, applySettings, removePurchase } from "@/lib/turf/model";
@@ -9,7 +8,7 @@ import { applySchedulePatch } from "@/lib/turf/schedule";
 import { useRolePermissions } from "@/lib/useRolePermissions";
 import TurfWorkspace from "@/components/turf/TurfWorkspace";
 
-export default function Turf({ presentation = "module", companyName = TURF_COMPANY_NAME }) {
+export default function Turf({ presentation = "module", company: companyProp = null, companyName = TURF_COMPANY_NAME }) {
   const { readOnly, loading: roleLoading } = useRolePermissions();
   const tenant = useTenant();
   const moduleEnabled = typeof tenant.moduleEnabled === "function" ? tenant.moduleEnabled : () => true;
@@ -20,38 +19,38 @@ export default function Turf({ presentation = "module", companyName = TURF_COMPA
   const [pending, setPending] = useState(false);
 
   const refresh = async () => {
-    const data = await loadTurf();
-    setModel({ ...data, settings: data.settings || { ...DEFAULT_SETTINGS } });
+    const data = await loadTurf(model?.company || companyProp);
+    setModel(data);
   };
 
   useEffect(() => {
     let live = true;
     (async () => {
-      const [mine, company] = await Promise.all([
-        fetchMyCompanyAccess(),
-        supabase.from("company_profiles").select("id").eq("id", TURF_COMPANY_ID).maybeSingle(),
-      ]);
+      let company = companyProp;
+      if (!company?.id) {
+        const { data, error: companyError } = await supabase.from("company_profiles").select("id, name, address, organization_id, invoice_company_name");
+        if (companyError) throw companyError;
+        company = (data || []).find((row) => isTurfBrand(row)) || null;
+      }
       if (!live) return;
-      const visible = !!company.data;
-      setAccess(visible
-        ? { isOwner: !!mine?.isOwner, companyIds: Array.from(new Set([...(mine?.companyIds || []), TURF_COMPANY_ID])) }
-        : { isOwner: false, companyIds: [] });
+      const visible = !!company;
+      setAccess(visible ? { companyIds: [company.id] } : { companyIds: [] });
       if (!visible) return;
       try {
-        const data = await loadTurf();
+        const data = await loadTurf(company);
         if (!live) return;
-        setModel({ ...data, settings: data.settings || { ...DEFAULT_SETTINGS } });
+        setModel(data);
       } catch (err) {
         if (!live) return;
         if (isMissingTurfSchema(err)) setPending(true);
-        else setError(err?.message || "Could not load Turf'n Texas.");
+        else setError(err?.message || `Could not load ${company.name || TURF_COMPANY_NAME}.`);
       }
-    })();
+    })().catch((err) => { if (live) setError(err?.message || "Could not load this company."); });
     return () => { live = false; };
-  }, []);
+  }, [companyProp]);
 
   if (access === undefined || roleLoading) return <Spinner />;
-  if (!canSeeTurf(access)) {
+  if (!access.companyIds?.length) {
     return (
       <div className="mx-auto max-w-lg p-10 text-center">
         <h1 className="text-lg font-semibold text-slate-900">Turf&apos;n Texas is not on your account</h1>
@@ -98,21 +97,21 @@ export default function Turf({ presentation = "module", companyName = TURF_COMPA
         readOnly={readOnly}
         modules={modules}
         brand="turf"
-        companyName={presentation === "operations" ? companyName : TURF_COMPANY_NAME}
-        eyebrow={presentation === "operations" ? companyName : TURF_COMPANY_NAME}
+        companyName={model.company?.name || companyName}
+        eyebrow={model.company?.name || companyName}
         title={presentation === "operations" ? "Operations" : "Install and distribution"}
         description={presentation === "operations"
           ? "Schedule, unscheduled jobs, and distribution for this company. Distribution lists this company's orders and products. Payments recorded here are the money collected. A price that is not on file stays blank."
           : "Install jobs and wholesale material orders stay on Turf'n Texas. Payments recorded here are the money collected. A price that is not on file stays blank."}
         onSchedulePatch={(entry, patch) => run(() => persistSchedulePatch(model, entry, patch))}
-        onSaveJob={(job) => run(() => saveJob(job))}
-        onSaveOrder={(order, lines) => run(() => saveOrder(order, lines))}
-        onSaveCustomer={(customer) => run(() => saveCustomer(customer))}
-        onSaveProduct={(product) => run(() => saveProduct(product))}
-        onSavePurchase={(purchase) => run(() => savePurchase(purchase))}
-        onDeletePurchase={(id) => run(() => deletePurchase(id))}
-        onSaveSettings={(settings) => run(() => saveSettings(settings))}
-        onRecordPayment={(payload) => run(() => recordPayment(payload))}
+        onSaveJob={(job) => run(() => saveJob(model.company, job))}
+        onSaveOrder={(order, lines) => run(() => saveOrder(model.company, order, lines))}
+        onSaveCustomer={(customer) => run(() => saveCustomer(model.company, customer))}
+        onSaveProduct={(product) => run(() => saveProduct(model.company, product))}
+        onSavePurchase={(purchase) => run(() => savePurchase(model.company, purchase))}
+        onDeletePurchase={(id) => run(() => deletePurchase(model.company, id))}
+        onSaveSettings={(settings) => run(() => saveSettings(model.company, settings))}
+        onRecordPayment={(payload) => run(() => recordPayment(model.company, payload))}
       />
     </>
   );
