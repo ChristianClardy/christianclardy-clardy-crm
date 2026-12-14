@@ -11,7 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useCompanyScope, scopeFilter } from "@/lib/companyScope";
 import QbArAging from "@/components/quickbooks/QbArAging";
-import { projectedProfit as profitFor, PROFIT_BASIS_LABEL, withApprovedChangeOrders } from "@/lib/projectProfit";
+import { formatMarginPercent, formatProfitMoney, PROFIT_BASIS_LABEL, projectProfit as profitFor, sumProjectProfit, withProfitInputs } from "@/lib/projectProfit";
 import ProjectedProfitDialog from "@/components/financials/ProjectedProfitDialog";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -99,16 +99,16 @@ export default function FinanceDashboard() {
   const load = async () => {
     setLoading(true);
     try {
-      const [p, d, si, pay, inv, cos] = await Promise.all([
+      const [p, d, si, pay, inv, cos, estimates] = await Promise.all([
         base44.entities.Project.list("-updated_at", 2000),
         base44.entities.Draw.list("-created_at", 2000),
         base44.entities.SubInvoice.list("-created_at", 2000).catch(() => []),
         base44.entities.Payment.list("-payment_date", 2000),
         base44.entities.Invoice.list("-due_date", 2000),
         base44.entities.ChangeOrder.list("-created_date", 5000).catch(() => []),
+        base44.entities.Estimate.list("-updated_at", 5000).catch(() => []),
       ]);
-      // Approved change orders count toward the 30% projected profit.
-      setProjects(withApprovedChangeOrders(p, cos));
+      setProjects(withProfitInputs(p, cos, estimates));
       setDraws(d);
       setSubInvoices(si);
       setPayments(pay);
@@ -130,8 +130,8 @@ export default function FinanceDashboard() {
   const totalBilled    = activeProjects.reduce((s, p) => s + (p.billed_to_date || 0), 0);
   const totalCosts     = activeProjects.reduce((s, p) => s + (p.costs_to_date || 0), 0);
   const totalRemaining = totalContract - totalBilled;
-  // Builder fee, else 30% of contract, unless set by hand (src/lib/projectProfit.js).
-  const projectedProfit = activeProjects.reduce((s, p) => s + profitFor(p).amount, 0);
+  // Sold price − estimate cost, unless a manual override is set (src/lib/projectProfit.js).
+  const profitSum = sumProjectProfit(activeProjects);
 
   const totalRetainage = draws.reduce(
     (s, d) => s + (d.retainage_released ? 0 : (d.retainage_held || 0)), 0
@@ -147,12 +147,11 @@ export default function FinanceDashboard() {
   const wipRows = useMemo(() => activeProjects.map((p) => {
     const budget   = (p.original_costs || 0) + (p.amendment_costs || 0);
     const actual   = p.costs_to_date || 0;
-    const contract = p.contract_value || 0;
     const pct      = p.percent_complete || 0;
     const ctc      = pct > 0 ? Math.max(0, budget - actual) : budget;
-    const { amount: projProfit, margin, basis } = profitFor({ ...p, contract_value: contract });
+    const { amount: projProfit, margin, basis } = profitFor({ project: p });
     return { ...p, budget, actual, ctc, projProfit, margin, pct, profitBasis: basis };
-  }).sort((a, b) => Math.abs(b.projProfit) - Math.abs(a.projProfit)), [activeProjects]);
+  }).sort((a, b) => (b.projProfit == null ? -1 : Math.abs(b.projProfit)) - (a.projProfit == null ? -1 : Math.abs(a.projProfit))), [activeProjects]);
 
   // ── AP Aging ─────────────────────────────────────────────────────────────────
   const apAging = useMemo(() => {
@@ -289,7 +288,7 @@ export default function FinanceDashboard() {
             <KPI label="Billed to Date"         value={fmt(totalBilled)}                  color="text-emerald-600" />
             <KPI label="Remaining to Bill"      value={fmt(totalRemaining)}               color="text-amber-600" />
             <KPI label="Costs to Date"          value={fmt(totalCosts)}                   color="text-blue-600" />
-            <KPI label="Projected Profit"       value={fmt(projectedProfit)}              color={projectedProfit >= 0 ? "text-emerald-600" : "text-rose-600"} />
+            <KPI label="Projected Profit" value={profitSum.counted === 0 ? "No estimate" : fmt(profitSum.amount)} color={profitSum.counted === 0 ? "text-slate-400" : profitSum.amount >= 0 ? "text-emerald-600" : "text-rose-600"} sub={profitSum.missing ? `${profitSum.missing} without an estimate` : "Sold price − estimate cost"} />
             <KPI label="Retainage Withheld"     value={fmt(totalRetainage)}               color="text-orange-600" sub="Earned but not collected" />
             <KPI label="AP Outstanding"         value={fmt(totalAPOutstanding)}           color="text-rose-600"
               alert={lienExposureCount > 0} sub={lienExposureCount > 0 ? `${lienExposureCount} invoices with lien exposure` : undefined} />
@@ -323,11 +322,12 @@ export default function FinanceDashboard() {
                     <div className="flex-1 min-w-0">
                       <ProjectLink project={p} navigate={navigate} />
                     </div>
-                    <span className={cn("text-sm font-semibold w-16 text-right", p.margin >= 0 ? "text-emerald-600" : "text-rose-600")}>
-                      {p.margin.toFixed(1)}%
+                    <span className={cn("text-sm font-semibold w-20 text-right", p.margin == null ? "text-slate-400" : p.margin >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                      {p.margin == null ? "—" : formatMarginPercent(p.margin)}
                     </span>
-                    <span className={cn("text-sm font-semibold w-20 text-right", p.projProfit >= 0 ? "text-slate-800" : "text-rose-600")}>
-                      {fmt(p.projProfit)}
+                    <span className={cn("text-sm font-semibold min-w-[6.5rem] text-right", p.projProfit == null ? "text-slate-400" : p.projProfit >= 0 ? "text-slate-800" : "text-rose-600")}>
+                      {p.projProfit == null ? "No estimate" : formatProfitMoney(p.projProfit)}
+                      {p.profitBasis === "override" && <span className="block text-[10px] font-normal text-amber-700">Manual override</span>}
                     </span>
                   </div>
                 ))}
@@ -367,14 +367,14 @@ export default function FinanceDashboard() {
                     <td className="px-4 py-3 text-right text-slate-600">{fmt(p.budget)}</td>
                     <td className="px-4 py-3 text-right text-blue-700 font-medium">{fmt(p.actual)}</td>
                     <td className="px-4 py-3 text-right text-slate-500">{fmt(p.ctc)}</td>
-                    <td className={cn("px-4 py-3 text-right font-semibold", p.projProfit >= 0 ? "text-emerald-600" : "text-rose-600")}>
-                      {fmt(p.projProfit)}
+                    <td className={cn("px-4 py-3 text-right font-semibold", p.projProfit == null ? "text-slate-400" : p.projProfit >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                      {p.projProfit == null ? "No estimate" : formatProfitMoney(p.projProfit)}
                       <span className="block text-[10px] font-normal text-slate-400">
                         {PROFIT_BASIS_LABEL[p.profitBasis]}
                         <button type="button" onClick={(e) => { e.stopPropagation(); setProfitProject(p); }} className="ml-1 font-medium text-amber-600 hover:underline">Edit</button>
                       </span>
                     </td>
-                    <td className={cn("px-4 py-3 text-right font-semibold", p.margin >= 0 ? "text-emerald-600" : "text-rose-600")}>{p.margin.toFixed(1)}%</td>
+                    <td className={cn("px-4 py-3 text-right font-semibold", p.margin == null ? "text-slate-400" : p.margin >= 0 ? "text-emerald-600" : "text-rose-600")}>{p.margin == null ? "—" : formatMarginPercent(p.margin)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -393,7 +393,10 @@ export default function FinanceDashboard() {
                   <td className="px-4 py-3 text-right text-slate-700">{fmt(wipRows.reduce((s, p) => s + p.budget, 0))}</td>
                   <td className="px-4 py-3 text-right text-blue-700">{fmt(wipRows.reduce((s, p) => s + p.actual, 0))}</td>
                   <td className="px-4 py-3 text-right text-slate-600">{fmt(wipRows.reduce((s, p) => s + p.ctc, 0))}</td>
-                  <td className={cn("px-4 py-3 text-right", projectedProfit >= 0 ? "text-emerald-600" : "text-rose-600")}>{fmt(projectedProfit)}</td>
+                  <td className={cn("px-4 py-3 text-right", profitSum.counted === 0 ? "text-slate-400" : profitSum.amount >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                    {profitSum.counted === 0 ? "No estimate" : formatProfitMoney(profitSum.amount)}
+                    {profitSum.missing > 0 && <span className="block text-[10px] font-normal text-slate-400">{profitSum.missing} without an estimate</span>}
+                  </td>
                   <td colSpan={2} />
                 </tr>
               </tfoot>

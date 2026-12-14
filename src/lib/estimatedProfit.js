@@ -1,74 +1,14 @@
 import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import {
+  linkedEstimateIds,
+  pickProjectEstimate,
+  projectProfit,
+} from "@/lib/projectProfit";
 
-// Estimated profit on a project's AP and Cashflow tabs.
-// Sold is the contract value the project page already shows. It is not
-// increased by change orders here — an approved change order only counts
-// if it was already written into contract_value.
-// Estimate cost is the estimate's own line-item cost (quantity × cost per
-// unit), the same cost the estimate screen totals. It is not the sell price
-// (estimates.total) and it does not include change orders.
-
-const ACCEPTED = new Set(["accepted", "approved"]);
-
-export function soldAmount(project) {
-  return Number(project?.contract_value) || 0;
-}
-
-export function linkedEstimateIds(project) {
-  const raw = project?.linked_estimate_ids;
-  if (Array.isArray(raw)) return raw.filter(Boolean);
-  if (typeof raw === "string" && raw.trim()) {
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
-export function estimateLineCost(estimate) {
-  const items = Array.isArray(estimate?.line_items) ? estimate.line_items : [];
-  return items.reduce((sum, item) => {
-    const qty = Number(item?.quantity) || 0;
-    const cost = Number(item?.cost_per_unit) || 0;
-    return sum + qty * cost;
-  }, 0);
-}
-
-function byNewest(a, b) {
-  return String(b?.updated_at || b?.created_at || "").localeCompare(String(a?.updated_at || a?.created_at || ""));
-}
-
-// One estimate for the job: a linked estimate with status accepted (or
-// approved) wins. If none is accepted, the newest linked estimate is used.
-// With nothing linked, the same rule applies to estimates whose project_id
-// is this project.
-export function pickProjectEstimate(estimates) {
-  const list = (estimates || []).filter(Boolean);
-  if (!list.length) return null;
-  const accepted = list.filter((e) => ACCEPTED.has(String(e.status || "").toLowerCase()));
-  const pool = accepted.length ? accepted : list;
-  return [...pool].sort(byNewest)[0];
-}
-
-export function estimatedProfit({ sold, estimate }) {
-  if (!estimate) {
-    return { sold, estimate: null, estimateCost: null, profit: null };
-  }
-  const estimateCost = estimateLineCost(estimate);
-  return {
-    sold,
-    estimate,
-    estimateCost,
-    profit: sold - estimateCost,
-  };
-}
-
-export async function loadEstimatedProfit(project) {
-  const sold = soldAmount(project);
+// Loads the one profit figure (src/lib/projectProfit.js) for a single job:
+// sold price minus the linked estimate's cost, plus approved change orders.
+export async function loadProjectProfit(project) {
   const ids = linkedEstimateIds(project);
   let estimates = [];
   if (ids.length) {
@@ -77,19 +17,35 @@ export async function loadEstimatedProfit(project) {
   if (!estimates.length && project?.id) {
     estimates = await base44.entities.Estimate.filter({ project_id: project.id }).catch(() => []);
   }
-  return estimatedProfit({ sold, estimate: pickProjectEstimate(estimates) });
+  const changeOrders = project?.id
+    ? await base44.entities.ChangeOrder.filter({ project_id: project.id }).catch(() => [])
+    : [];
+  return projectProfit({
+    project,
+    estimate: pickProjectEstimate(estimates),
+    changeOrders,
+  });
 }
 
-export function useEstimatedProfit(project) {
-  const [state, setState] = useState({ loading: true, result: null });
+export function useProjectProfit(project) {
+  const [state, setState] = useState({ loading: true, result: null, forId: null });
   const linked = linkedEstimateIds(project).join(",");
   useEffect(() => {
     let cancelled = false;
-    setState({ loading: true, result: null });
-    loadEstimatedProfit(project)
-      .then((result) => { if (!cancelled) setState({ loading: false, result }); })
-      .catch(() => { if (!cancelled) setState({ loading: false, result: estimatedProfit({ sold: soldAmount(project), estimate: null }) }); });
+    setState((current) => ({
+      loading: true,
+      forId: project?.id || null,
+      result: current.forId === project?.id ? current.result : null,
+    }));
+    loadProjectProfit(project)
+      .then((result) => { if (!cancelled) setState({ loading: false, result, forId: project?.id || null }); })
+      .catch(() => {
+        if (!cancelled) setState({ loading: false, forId: project?.id || null, result: projectProfit({ project, estimate: null, changeOrders: [] }) });
+      });
     return () => { cancelled = true; };
-  }, [project?.id, project?.contract_value, linked]);
-  return state;
+  }, [project?.id, project?.contract_value, project?.projected_profit_override, project?.updated_at, linked]);
+  return { loading: state.loading, result: state.result };
 }
+
+// The AP and Cashflow cards already import this name.
+export const useEstimatedProfit = useProjectProfit;
