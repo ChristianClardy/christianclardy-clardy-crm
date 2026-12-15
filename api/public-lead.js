@@ -4,9 +4,9 @@
 const SUPABASE_URL = 'https://fneasddxtejasvsojgcu.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-async function findClientMatch(field, value) {
-  if (!value) return null;
-  const url = `${SUPABASE_URL}/rest/v1/clients?${field}=eq.${encodeURIComponent(value)}&select=id,linked_lead_id&limit=1`;
+async function findClientMatch(field, value, organizationId) {
+  if (!value || !organizationId) return null;
+  const url = `${SUPABASE_URL}/rest/v1/clients?${field}=eq.${encodeURIComponent(value)}&organization_id=eq.${encodeURIComponent(organizationId)}&select=id,linked_lead_id&limit=1`;
   const res = await fetch(url, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } });
   if (!res.ok) return null;
   const rows = await res.json();
@@ -19,7 +19,7 @@ async function findClientMatch(field, value) {
 async function syncLeadToContact(lead) {
   if (!lead?.id) return;
 
-  let client = (await findClientMatch('email', lead.email)) || (await findClientMatch('phone', lead.phone));
+  let client = (await findClientMatch('email', lead.email, lead.organization_id)) || (await findClientMatch('phone', lead.phone, lead.organization_id));
 
   if (!client) {
     const createRes = await fetch(`${SUPABASE_URL}/rest/v1/clients`, {
@@ -38,6 +38,7 @@ async function syncLeadToContact(lead) {
         notes: lead.notes || '',
         status: 'active',
         linked_lead_id: lead.id,
+        organization_id: lead.organization_id,
       }),
     });
     if (!createRes.ok) return;
@@ -91,6 +92,10 @@ module.exports = async function handler(req, res) {
       );
       const orgRows = await orgRes.json();
       organization_id = orgRows?.[0]?.id || null;
+    }
+
+    if (!organization_id) {
+      return res.status(400).json({ error: 'This form is not tied to a workspace. Add the workspace to the form link.' });
     }
 
     const lead = {

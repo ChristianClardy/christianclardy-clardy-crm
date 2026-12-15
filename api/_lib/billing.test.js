@@ -45,7 +45,7 @@ test('test checkout sends the organization id and does not mention job payments'
   };
   let body = '';
   const result = await billing.createCheckout({
-    orgId: '2c9485d2-9b17-48d4-bea7-72770c1e9eb9',
+    orgId: '11111111-1111-4111-8111-111111111111',
     planKey: 'starter',
     origin: 'https://app.example',
     customerEmail: 'owner@example.com',
@@ -59,7 +59,7 @@ test('test checkout sends the organization id and does not mention job payments'
   assert.equal(result.status, 200);
   assert.match(result.body.url, /^https:\/\/checkout\.stripe\.com\//);
   const decoded = decodeURIComponent(body);
-  assert.match(decoded, /metadata\[organization_id\]=2c9485d2-9b17-48d4-bea7-72770c1e9eb9/);
+  assert.match(decoded, /metadata\[organization_id\]=11111111-1111-4111-8111-111111111111/);
   assert.match(decoded, /price_starter/);
   assert.doesNotMatch(decoded, /amount_received/);
 });

@@ -8,7 +8,7 @@
  */
 
 import { supabase } from '@/lib/supabase';
-import { ORG_ISOLATED_TABLES, tenantIsolationOn } from '@/lib/tenantCatalog';
+import { ORG_ISOLATED_TABLES } from '@/lib/tenantCatalog';
 import { getSelectedCompanyScope } from '@/lib/companyScope';
 import { apiFetch } from '@/lib/apiFetch';
 import { READ_ONLY_MESSAGE, blocksWrite, isReadOnly } from '@/lib/readOnly';
@@ -138,16 +138,22 @@ async function estimateTitleForWrite(payload) {
   let clientName = "";
   let projectName = "";
   try {
-    if (payload.client_id) {
-      const { data } = await supabase.from("clients").select("name").eq("id", payload.client_id).maybeSingle();
+      if (payload.client_id) {
+      let clientQuery = supabase.from("clients").select("name").eq("id", payload.client_id);
+      if (_currentOrgId) clientQuery = clientQuery.eq("organization_id", _currentOrgId);
+      const { data } = await clientQuery.maybeSingle();
       clientName = data?.name || "";
       if (!clientName) {
-        const { data: lead } = await supabase.from("leads").select("full_name").eq("id", payload.client_id).maybeSingle();
+        let leadQuery = supabase.from("leads").select("full_name").eq("id", payload.client_id);
+        if (_currentOrgId) leadQuery = leadQuery.eq("organization_id", _currentOrgId);
+        const { data: lead } = await leadQuery.maybeSingle();
         clientName = lead?.full_name || "";
       }
     }
     if (!clientName && payload.project_id) {
-      const { data } = await supabase.from("projects").select("name").eq("id", payload.project_id).maybeSingle();
+      let projectQuery = supabase.from("projects").select("name").eq("id", payload.project_id);
+      if (_currentOrgId) projectQuery = projectQuery.eq("organization_id", _currentOrgId);
+      const { data } = await projectQuery.maybeSingle();
       projectName = data?.name || "";
     }
   } catch {
@@ -175,11 +181,7 @@ let _currentOrgId = null;
 // Tables that are global / shared across all orgs (public lookup data).
 const GLOBAL_TABLES = new Set([]);
 
-// Only these tables actually have an organization_id column.
-// All original tables use USING(true) RLS policies and have no org column.
-const ORG_SCOPED_TABLES = new Set(['deals', 'crm_companies', 'crm_activities']);
-
-// Tables scoped to one of Christian's business brands (company_profiles.id).
+// Tables scoped to one brand inside the workspace (company_profiles.id).
 // New records auto-tag with the active company-scope switcher selection.
 // Shared infrastructure (materials, cost_codes, assemblies, subcontractors,
 // employees) is intentionally excluded — stays global. Municipalities used
@@ -200,7 +202,9 @@ const COMPANY_SCOPED_TABLES = new Set([
 let _archivedCompanyIds = null;
 function loadArchivedCompanyIds() {
   if (!_archivedCompanyIds) {
-    _archivedCompanyIds = supabase.from('company_profiles').select('id').eq('is_active', false)
+    let query = supabase.from('company_profiles').select('id').eq('is_active', false);
+    if (_currentOrgId) query = query.eq('organization_id', _currentOrgId);
+    _archivedCompanyIds = query
       .then(({ data, error }) => (error ? [] : (data || []).map((c) => c.id)))
       .catch(() => []);
   }
@@ -222,6 +226,7 @@ function excludeCompanies(query, ids) {
 const JOB_PARENT_KEYS = ['project_id', 'estimate_id', 'invoice_id'];
 
 export function setCurrentOrgId(id) {
+  if (_currentOrgId !== id) _archivedCompanyIds = null;
   _currentOrgId = id;
 }
 
@@ -274,19 +279,32 @@ function guardReadOnly(op, table) {
 }
 
 // ─── Entity factory ──────────────────────────────────────────────────────────
+const ORG_REQUIRED = "This workspace is still loading, so that change was not saved.";
+
 function createEntity(tableName) {
   const isGlobal = GLOBAL_TABLES.has(tableName);
-  const isOrgScoped = ORG_SCOPED_TABLES.has(tableName);
-  const needsOrg = () => _currentOrgId && isOrgScoped;
-  // Extra tables are filtered only after migration 065. Before that the
-  // rpc is missing and queries stay exactly as they are today.
-  const isolated = async () => _currentOrgId && ORG_ISOLATED_TABLES.has(tableName) && !isOrgScoped && await tenantIsolationOn();
-  // Decide whether to scope first (async), then apply the filter synchronously. Never return a PostgREST query builder from an async function: builders are thenable.
-  const shouldScopeOrg = async () => !!(needsOrg() || await isolated());
-  const applyOrg = (query, on) => (on ? query.eq('organization_id', _currentOrgId) : query);
+  const isTenant = ORG_ISOLATED_TABLES.has(tableName);
+  // Always scope tenant tables to the signed-in workspace. Never return a
+  // PostgREST builder from an async function: builders are thenable.
+  const applyOrg = (query) => (isTenant && _currentOrgId ? query.eq('organization_id', _currentOrgId) : query);
+  const blockWithoutOrg = (op) => {
+    if (!isTenant || _currentOrgId) return false;
+    if (op === 'list' || op === 'filter') return true;
+    reportError(op, tableName, new Error(ORG_REQUIRED));
+    return true;
+  };
+  const stampOrg = (payload) => {
+    if (!isTenant) return payload;
+    if (!_currentOrgId) reportError('create', tableName, new Error(ORG_REQUIRED));
+    if (payload.organization_id && payload.organization_id !== _currentOrgId) {
+      reportError('create', tableName, new Error("Cannot save a record outside your workspace."));
+    }
+    payload.organization_id = _currentOrgId;
+    return payload;
+  };
   const warnIfNoOrg = (op) => {
-    if (!isGlobal && !_currentOrgId) {
-      console.warn(`[base44] ${op} on "${tableName}" called before org loaded — results may be unscoped`);
+    if (!isGlobal && isTenant && !_currentOrgId) {
+      console.warn(`[base44] ${op} on "${tableName}" called before the workspace loaded. No rows were returned.`);
     }
   };
 
@@ -294,11 +312,11 @@ function createEntity(tableName) {
     /** list(sortField?, limit?) → array */
     async list(sortField, limit) {
       warnIfNoOrg('list');
+      if (blockWithoutOrg('list')) return [];
       const hidden = await hiddenCompanyIds(tableName);
-      const useOrg = needsOrg() || await isolated();
       const buildQuery = () => {
         let query = excludeCompanies(supabase.from(tableName).select('*'), hidden);
-        if (useOrg) query = query.eq('organization_id', _currentOrgId);
+        query = applyOrg(query);
         const sort = parseSortField(sortField);
         if (sort) query = query.order(sort.field, { ascending: sort.ascending });
         // Stable tiebreaker so pages never skip or repeat rows.
@@ -327,8 +345,9 @@ function createEntity(tableName) {
     /** filter(filterObj, sortField?, limit?) → array */
     async filter(filterObj, sortField, limit) {
       warnIfNoOrg('filter');
+      if (blockWithoutOrg('filter')) return [];
       let query = excludeCompanies(supabase.from(tableName).select('*'), await hiddenCompanyIds(tableName));
-      query = applyOrg(query, await shouldScopeOrg());
+      query = applyOrg(query);
       for (const [key, val] of Object.entries(filterObj ?? {})) {
         if (val !== undefined && val !== null && val !== "null" && val !== "undefined") query = query.eq(key, val);
       }
@@ -342,7 +361,8 @@ function createEntity(tableName) {
 
     /** get(id) → single record */
     async get(id) {
-      const query = applyOrg(supabase.from(tableName).select('*').eq('id', id), await shouldScopeOrg());
+      blockWithoutOrg('get');
+      const query = applyOrg(supabase.from(tableName).select('*').eq('id', id));
       const { data, error } = await withRetry(() => query.single());
       if (error) reportError('get', tableName, error);
       return mapDates(data);
@@ -351,11 +371,7 @@ function createEntity(tableName) {
     /** create(record) → created record */
     async create(record) {
       guardReadOnly('create', tableName);
-      const payload = cleanForWrite(record);
-      // Auto-inject organization_id so every new record is scoped to the active org
-      if ((needsOrg() || await isolated()) && !payload.organization_id) {
-        payload.organization_id = _currentOrgId;
-      }
+      const payload = stampOrg(cleanForWrite(record));
       // Auto-tag with the active company scope so new records aren't orphaned —
       // unless the record belongs to a job (project/estimate/invoice): then the
       // database's inherit_company_id trigger gives it that job's company, so
@@ -403,21 +419,26 @@ function createEntity(tableName) {
     /** update(id, record) → updated record */
     async update(id, record) {
       guardReadOnly('update', tableName);
+      blockWithoutOrg('update');
       const payload = cleanForWrite(record);
-      let query = applyOrg(supabase.from(tableName).update(payload).eq('id', id), await shouldScopeOrg());
+      if (isTenant && payload.organization_id && payload.organization_id !== _currentOrgId) {
+        reportError('update', tableName, new Error("Cannot save a record outside your workspace."));
+      }
+      if (isTenant) delete payload.organization_id;
+      let query = applyOrg(supabase.from(tableName).update(payload).eq('id', id));
       let { error } = await withRetry(() => query);
       // If a column is missing from the schema cache, strip optional fields and retry once
       if (error?.message?.includes('schema cache') || error?.message?.includes('Could not find')) {
         const optional = TABLE_OPTIONAL_FIELDS[tableName];
         if (optional) {
           const stripped = Object.fromEntries(Object.entries(payload).filter(([k]) => !optional.has(k)));
-          let q2 = applyOrg(supabase.from(tableName).update(stripped).eq('id', id), await shouldScopeOrg());
+          let q2 = applyOrg(supabase.from(tableName).update(stripped).eq('id', id));
           ({ error } = await q2);
         }
       }
       if (error) reportError('update', tableName, error);
       // Fetch the updated record separately to avoid PostgREST "coerce to single object" errors
-      const { data, error: fetchError } = await withRetry(() => supabase.from(tableName).select('*').eq('id', id).single());
+      const { data, error: fetchError } = await withRetry(() => applyOrg(supabase.from(tableName).select('*').eq('id', id)).single());
       if (fetchError) reportError('update', tableName, fetchError);
       return mapDates(data);
     },
@@ -425,7 +446,8 @@ function createEntity(tableName) {
     /** delete(id) */
     async delete(id) {
       guardReadOnly('delete', tableName);
-      const query = applyOrg(supabase.from(tableName).delete().eq('id', id), await shouldScopeOrg());
+      blockWithoutOrg('delete');
+      const query = applyOrg(supabase.from(tableName).delete().eq('id', id));
       const { error } = await withRetry(() => query);
       if (error) reportError('delete', tableName, error);
     },
@@ -435,7 +457,7 @@ function createEntity(tableName) {
      * Fires callback whenever any row in the table changes.
      */
     subscribe(callback) {
-      const filter = needsOrg() ? `organization_id=eq.${_currentOrgId}` : undefined;
+      const filter = isTenant && _currentOrgId ? `organization_id=eq.${_currentOrgId}` : undefined;
       const channel = supabase
         .channel(`${tableName}-${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: tableName, filter }, callback)
@@ -514,6 +536,7 @@ const integrations = {
 
       // Step 2: Save the attachment record via server (service role bypasses RLS)
       if (entity_type && entity_id) {
+        if (!_currentOrgId) throw new Error(ORG_REQUIRED);
         const res = await apiFetch('/api/upload-record', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -526,7 +549,7 @@ const integrations = {
             file_size: file.size,
             uploaded_by: uploaded_by || 'Team Member',
             category: category || 'other',
-            organization_id: _currentOrgId || undefined,
+            organization_id: _currentOrgId,
           }),
         });
         if (!res.ok) {

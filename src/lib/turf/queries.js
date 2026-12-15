@@ -1,6 +1,13 @@
 import { supabase } from "@/lib/supabase";
-import { CLARDY_ORG_ID, TURF_COMPANY_ID } from "./constants.js";
+import { settingsFromCompany } from "./constants.js";
 import { applySchedulePatch, newId } from "./schedule.js";
+
+const MISSING_ORG = "This company is not tied to a workspace. The change was not saved.";
+
+function requireCompany(company) {
+  if (!company?.id || !company?.organization_id) throw new Error(MISSING_ORG);
+  return company;
+}
 
 const JOB_COLUMNS = "id, company_id, name, customer_name, address, stage, crew, scheduled_on, materials, next_action, notes, sell_amount, cost_amount, lead_id, project_id, distribution_order_id";
 const ORDER_COLUMNS = "id, company_id, customer_id, order_number, status, contact_name, bill_to_name, bill_to_address, deliver_to, delivery_fee, tax_rate, payment_method, invoice_date, schedule_date, crew, next_action, notes";
@@ -21,37 +28,51 @@ async function readOptional(query) {
   throw result.error;
 }
 
-export async function loadTurf() {
-  const companyId = TURF_COMPANY_ID;
-  const [settings, customers, products, orders, lines, purchases, jobs, leads, projects, estimates, events, company] = await Promise.all([
-    readOptional(supabase.from("turf_settings").select("*").eq("company_id", companyId).maybeSingle()),
-    readOptional(supabase.from("turf_customers").select("*").eq("company_id", companyId).order("name")),
-    readOptional(supabase.from("turf_products").select("*").eq("company_id", companyId).order("sort_order")),
-    readOptional(supabase.from("turf_orders").select(ORDER_COLUMNS).eq("company_id", companyId).order("created_at", { ascending: false })),
-    readOptional(supabase.from("turf_order_lines").select("*").order("sort_order")),
-    readOptional(supabase.from("turf_supplier_purchases").select("*").eq("company_id", companyId).order("created_at")),
-    readOptional(supabase.from("turf_install_jobs").select(JOB_COLUMNS).eq("company_id", companyId).order("created_at")),
-    supabase.from("leads").select("id, full_name, status, company_id, property_address, address, next_action, estimated_budget, phone, email, project_description, notes, linked_contact_id").eq("company_id", companyId),
-    supabase.from("projects").select("id, name, status, company_id, address, contract_value, costs_to_date, start_date, end_date, project_manager, client_id, notes").eq("company_id", companyId),
-    supabase.from("estimates").select("id, title, status, company_id, project_id, client_id, total, issue_date, notes").eq("company_id", companyId),
-    supabase.from("calendar_events").select("id, title, start_datetime, project_id, linked_project_id, lead_id, company_id").eq("company_id", companyId),
-    supabase.from("company_profiles").select("id, name").eq("id", companyId).maybeSingle(),
+export async function loadTurf(company) {
+  if (!company?.id || !company?.organization_id) {
+    return {
+      settings: settingsFromCompany(company),
+      customers: [], products: [], orders: [], lines: [], purchases: [],
+      jobs: [], leads: [], projects: [], estimates: [], events: [], payments: [],
+      company: company || null,
+      schemaReady: false,
+    };
+  }
+  const companyId = company.id;
+  const orgId = company.organization_id;
+  const scoped = (query) => query.eq("organization_id", orgId);
+  const [settings, customers, products, orders, lines, purchases, jobs, leads, projects, estimates, events, profileResult] = await Promise.all([
+    readOptional(supabase.from("turf_settings").select("*").eq("company_id", companyId).eq("organization_id", orgId).maybeSingle()),
+    readOptional(supabase.from("turf_customers").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("name")),
+    readOptional(supabase.from("turf_products").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("sort_order")),
+    readOptional(supabase.from("turf_orders").select(ORDER_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at", { ascending: false })),
+    readOptional(scoped(supabase.from("turf_order_lines").select("*")).order("sort_order")),
+    readOptional(supabase.from("turf_supplier_purchases").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("created_at")),
+    readOptional(supabase.from("turf_install_jobs").select(JOB_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at")),
+    supabase.from("leads").select("id, full_name, status, company_id, property_address, address, next_action, estimated_budget, phone, email, project_description, notes, linked_contact_id").eq("company_id", companyId).eq("organization_id", orgId),
+    supabase.from("projects").select("id, name, status, company_id, address, contract_value, costs_to_date, start_date, end_date, project_manager, client_id, notes").eq("company_id", companyId).eq("organization_id", orgId),
+    supabase.from("estimates").select("id, title, status, company_id, project_id, client_id, total, issue_date, notes").eq("company_id", companyId).eq("organization_id", orgId),
+    supabase.from("calendar_events").select("id, title, start_datetime, project_id, linked_project_id, lead_id, company_id").eq("company_id", companyId).eq("organization_id", orgId),
+    supabase.from("company_profiles").select("id, name, address, organization_id, invoice_company_name").eq("id", companyId).eq("organization_id", orgId).maybeSingle(),
   ]);
   fail(leads.error);
   fail(projects.error);
   fail(estimates.error);
   fail(events.error);
-  fail(company.error);
-  let payments = await supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, turf_order_id, turf_install_job_id, company_id").eq("company_id", companyId);
+  fail(profileResult.error);
+  const loadedCompany = profileResult.data
+    ? { ...company, ...profileResult.data, organization_id: profileResult.data.organization_id || orgId }
+    : company;
+  let payments = await supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, turf_order_id, turf_install_job_id, company_id").eq("company_id", companyId).eq("organization_id", orgId);
   if (payments.error && isMissingTurfSchema(payments.error)) {
-    payments = await supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, company_id").eq("company_id", companyId);
+    payments = await supabase.from("payments").select("id, amount_received, payment_date, payment_method, reference_number, notes, linked_job_id, company_id").eq("company_id", companyId).eq("organization_id", orgId);
   }
   fail(payments.error);
   const orderRows = orders || [];
   const orderIds = new Set(orderRows.map((order) => order.id));
   const schemaReady = settings !== null || customers !== null || orders !== null;
   return {
-    settings: settings || null,
+    settings: settings || settingsFromCompany(loadedCompany),
     customers: customers || [],
     products: products || [],
     orders: orderRows,
@@ -63,7 +84,7 @@ export async function loadTurf() {
     estimates: estimates.data || [],
     events: events.data || [],
     payments: payments.data || [],
-    company: company.data,
+    company: loadedCompany,
     schemaReady,
   };
 }
@@ -79,11 +100,12 @@ function dateOrNull(value) {
   return String(value).slice(0, 10);
 }
 
-export async function saveJob(job) {
+export async function saveJob(company, job) {
+  const scope = requireCompany(company);
   const row = {
     id: job.id || newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     name: job.name || "Install",
     customer_name: job.customer_name || null,
     address: job.address || null,
@@ -104,11 +126,12 @@ export async function saveJob(job) {
   return row;
 }
 
-export async function saveOrder(order, lines) {
+export async function saveOrder(company, order, lines) {
+  const scope = requireCompany(company);
   const row = {
     id: order.id || newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     customer_id: order.customer_id || null,
     order_number: order.order_number || "Order",
     status: order.status || "quote",
@@ -132,7 +155,7 @@ export async function saveOrder(order, lines) {
     const saved = {
       id: line.id || newId(),
       order_id: row.id,
-      organization_id: CLARDY_ORG_ID,
+      organization_id: scope.organization_id,
       product_id: line.product_id || null,
       description: line.description || "Item",
       detail: line.detail || null,
@@ -148,7 +171,7 @@ export async function saveOrder(order, lines) {
     fail(lineError);
     kept.push(saved.id);
   }
-  const leftover = await supabase.from("turf_order_lines").select("id").eq("order_id", row.id);
+  const leftover = await supabase.from("turf_order_lines").select("id").eq("order_id", row.id).eq("organization_id", scope.organization_id);
   fail(leftover.error);
   const remove = (leftover.data || []).map((line) => line.id).filter((id) => !kept.includes(id));
   if (remove.length) {
@@ -158,11 +181,12 @@ export async function saveOrder(order, lines) {
   return row;
 }
 
-export async function saveCustomer(customer) {
+export async function saveCustomer(company, customer) {
+  const scope = requireCompany(company);
   const row = {
     id: customer.id || newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     name: customer.name || "Customer",
     contact_name: customer.contact_name || null,
     phone: customer.phone || null,
@@ -175,13 +199,14 @@ export async function saveCustomer(customer) {
   return row;
 }
 
-export async function saveProduct(product) {
+export async function saveProduct(company, product) {
+  const scope = requireCompany(company);
   const cost = numeric(product.cost);
   const sell = numeric(product.sell_price);
   const row = {
     id: product.id || newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     name: product.name || "Product",
     category: product.category || null,
     unit: product.unit || null,
@@ -200,11 +225,12 @@ export async function saveProduct(product) {
   return row;
 }
 
-export async function savePurchase(purchase) {
+export async function savePurchase(company, purchase) {
+  const scope = requireCompany(company);
   const row = {
     id: purchase.id || newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     order_id: purchase.order_id || null,
     supplier_name: purchase.supplier_name || "Supplier",
     po_number: purchase.po_number || null,
@@ -217,20 +243,23 @@ export async function savePurchase(purchase) {
   return row;
 }
 
-export async function deletePurchase(id) {
-  const { error } = await supabase.from("turf_supplier_purchases").delete().eq("id", id).eq("company_id", TURF_COMPANY_ID);
+export async function deletePurchase(company, id) {
+  const scope = requireCompany(company);
+  const { error } = await supabase.from("turf_supplier_purchases").delete().eq("id", id).eq("company_id", scope.id).eq("organization_id", scope.organization_id);
   fail(error);
 }
 
-export async function saveSettings(settings) {
+export async function saveSettings(company, settings) {
+  const scope = requireCompany(company);
+  const fallback = settingsFromCompany(company);
   const row = {
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
-    company_name: settings.company_name || "Turf'N Texas",
-    remit_name: settings.remit_name || "Christian Clardy",
+    company_id: scope.id,
+    organization_id: scope.organization_id,
+    company_name: settings.company_name || fallback.company_name,
+    remit_name: settings.remit_name || fallback.remit_name,
     remit_address: settings.remit_address || null,
     thank_you: settings.thank_you || null,
-    signature_name: settings.signature_name || "Christian Clardy",
+    signature_name: settings.signature_name || fallback.signature_name,
     tax_rate: numeric(settings.tax_rate) ?? 0.0825,
     default_delivery: numeric(settings.default_delivery) ?? 400,
   };
@@ -240,11 +269,12 @@ export async function saveSettings(settings) {
 }
 
 // A payment row is the record of money collected. This does not email or text.
-export async function recordPayment(payload) {
+export async function recordPayment(company, payload) {
+  const scope = requireCompany(company);
   const row = {
     id: newId(),
-    company_id: TURF_COMPANY_ID,
-    organization_id: CLARDY_ORG_ID,
+    company_id: scope.id,
+    organization_id: scope.organization_id,
     amount_received: numeric(payload.amount) ?? 0,
     payment_date: dateOrNull(payload.date),
     payment_method: payload.method || "Check",
@@ -267,14 +297,14 @@ export async function persistSchedulePatch(model, entry, patch) {
   const next = applySchedulePatch(model, entry, { ...patch, newId: assignedId });
   if (entry.kind === "order") {
     const order = next.orders.find((row) => row.id === entry.recordId);
-    await saveOrder(order, (model.lines || []).filter((line) => line.order_id === order.id));
+    await saveOrder(requireCompany(model.company), order, (model.lines || []).filter((line) => line.order_id === order.id));
     return;
   }
   if (entry.kind === "job") {
     const job = next.jobs.find((row) => row.id === entry.recordId);
-    await saveJob(job);
+    await saveJob(requireCompany(model.company), job);
     return;
   }
   const created = next.jobs.find((row) => row.id === assignedId);
-  await saveJob(created);
+  await saveJob(requireCompany(model.company), created);
 }

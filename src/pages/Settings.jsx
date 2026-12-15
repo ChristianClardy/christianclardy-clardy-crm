@@ -41,8 +41,6 @@ import { confirmAction } from "@/components/ui/confirm-dialog";
 import { fetchMyCompanyAccess, fetchCompanyAssignments, saveCompanyAssignments } from "@/lib/companyAccess";
 import WorkspaceTab from "@/components/settings/WorkspaceTab";
 import BillingTab from "@/components/settings/BillingTab";
-import { tenantIsolationOn } from "@/lib/tenantCatalog";
-import { tenantDemo } from "@/lib/tenantPreview";
 import { Blocks, CreditCard } from "lucide-react";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -1363,11 +1361,9 @@ const TAB_GROUPS = [
 
 const ALL_TABS = TAB_GROUPS.flatMap((g) => g.tabs);
 const DEFAULT_TAB = "teamSubs";
-const TENANT_TABS = new Set(["workspace", "billing"]);
 
-const tabFromUrl = (ready) => {
+const tabFromUrl = () => {
   const t = new URLSearchParams(window.location.search).get("tab");
-  if (!ready && TENANT_TABS.has(t)) return DEFAULT_TAB;
   return ALL_TABS.some((x) => x.key === t) ? t : DEFAULT_TAB;
 };
 
@@ -1389,25 +1385,16 @@ const TAB_CONTENT = {
 };
 
 export default function Settings() {
-  const [tenantReady, setTenantReady] = useState(() => !!tenantDemo());
-  const [activeTab, setActiveTab] = useState(() => tabFromUrl(!!tenantDemo()));
+  const [activeTab, setActiveTab] = useState(() => tabFromUrl());
   // Bumped on every navigation so a tab re-reads its own URL params (e.g.
   // "?people=subcontractors") when a link jumps to it again.
   const [navKey, setNavKey] = useState(0);
 
   useEffect(() => {
-    if (tenantDemo()) return;
-    tenantIsolationOn().then((ready) => {
-      setTenantReady(ready);
-      if (!ready) setActiveTab((current) => TENANT_TABS.has(current) ? DEFAULT_TAB : current);
-    });
-  }, []);
-
-  useEffect(() => {
-    const onPop = () => { setActiveTab(tabFromUrl(tenantReady)); setNavKey((n) => n + 1); };
+    const onPop = () => { setActiveTab(tabFromUrl()); setNavKey((n) => n + 1); };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [tenantReady]);
+  }, []);
 
   const select = (key) => {
     if (key === activeTab) return;
@@ -1420,7 +1407,7 @@ export default function Settings() {
 
   const visibleGroups = TAB_GROUPS.map((g) => ({
     ...g,
-    tabs: g.tabs.filter((t) => tenantReady || !TENANT_TABS.has(t.key)),
+    tabs: g.tabs,
   })).filter((g) => g.tabs.length);
   const current = ALL_TABS.find((t) => t.key === activeTab);
   const Content = TAB_CONTENT[activeTab];

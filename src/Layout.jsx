@@ -74,6 +74,7 @@ export default function Layout({ children, currentPageName }) {
   const operationsProfile = operationsCompany?.id === companyScope ? operationsCompany : null;
   const showOperations = showOperationsNav({
     companyId: companyScope,
+    companyName: operationsProfile?.name,
     enabled: operationsProfile?.operations_enabled === true,
     columnsReady: operationsProfile ? operationsProfile.columnsReady : undefined,
     turfModulesOn: moduleEnabled(INSTALL_MODULE) || moduleEnabled(DISTRIBUTION_MODULE),

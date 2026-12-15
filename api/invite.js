@@ -83,7 +83,8 @@ async function orgIdForUser(userId) {
 }
 
 async function grantStaff(userId, email, orgId) {
-  const target = orgId || await rpc('staff_org_id');
+  if (!orgId) throw new Error('This invite is not tied to a workspace, so it was not sent.');
+  const target = orgId;
   const existing = await fetch(
     `${SUPABASE_URL}/rest/v1/organization_members?select=id&user_id=eq.${userId}&organization_id=eq.${target}`,
     { headers: adminHeaders() }

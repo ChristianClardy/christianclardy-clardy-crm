@@ -1,5 +1,5 @@
 export const defaultInvoiceBranding = {
-  company_name: "Clardy.io",
+  company_name: "",
   logo_url: "",
   header_title: "Invoice",
   accent_color: "#b5965a",

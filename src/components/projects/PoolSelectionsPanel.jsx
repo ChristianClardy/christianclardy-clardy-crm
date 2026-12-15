@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,6 +113,8 @@ export default function PoolSelectionsPanel({ project }) {
 
   const openAllowanceTemplateDialog = async () => {
     let q = supabase.from("allowances_templates").select("*").order("name");
+    const orgId = getCurrentOrgId();
+    if (orgId) q = q.eq("organization_id", orgId);
     if (project?.company_id) q = q.eq("company_id", project.company_id);
     const { data } = await q;
     setAllowanceTemplates(data || []);

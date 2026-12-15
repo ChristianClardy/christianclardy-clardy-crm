@@ -109,10 +109,10 @@ export function buildInvoicePdf({ order, lines, settings, assets, draft }) {
   label("Company Data");
   label("And Contact");
   label("Company Name");
-  value(settings?.company_name || "Turf'N Texas");
+  value(settings?.company_name || "");
   y += 6;
   label("Make Payment To");
-  value([settings?.remit_name || "Christian Clardy", settings?.remit_address].filter(Boolean).join("\n"));
+  value([settings?.remit_name, settings?.remit_address].filter(Boolean).join("\n") || "");
   y += 6;
   label("Payment Method");
   value(order.payment_method || "Check");
@@ -214,7 +214,7 @@ export function buildInvoicePdf({ order, lines, settings, assets, draft }) {
   rowY += 22;
   doc.setFont("Script", "normal");
   doc.setFontSize(32);
-  doc.text(settings?.signature_name || "Christian Clardy", descX + 80, Math.min(rowY + 10, pageHeight - 48));
+  doc.text(settings?.signature_name || "", descX + 80, Math.min(rowY + 10, pageHeight - 48));
 
   return doc;
 }

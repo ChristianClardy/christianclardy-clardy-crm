@@ -25,7 +25,7 @@ export default function InvoiceSheet({ order, lines, settings, totals, showLogo 
             <h2 className="text-4xl text-[#2d2a28]" style={{ fontFamily: '"Gilda Display", Georgia, serif' }}>Invoice</h2>
             <p className="mt-3 border-b border-[#2d2a28] pb-1 text-sm">Customer name: {order.contact_name || order.bill_to_name || "—"}</p>
           </div>
-          {showLogo && <img src="/turf/logo.png" alt={settings?.company_name || "Turf'n Texas"} className="h-14 w-auto object-contain" />}
+          {showLogo && <img src="/turf/logo.png" alt={settings?.company_name || "Company"} className="h-14 w-auto object-contain" />}
         </div>
         <div className="mt-6 grid gap-6 sm:grid-cols-[180px_1fr]">
           <div className="space-y-3 text-sm">
@@ -35,9 +35,9 @@ export default function InvoiceSheet({ order, lines, settings, totals, showLogo 
             </Block>
             {deliver && deliver !== bill && <Block label="Deliver To"><div className="whitespace-pre-line">{deliver}</div></Block>}
             <Block label={"Company Data\nAnd Contact"} />
-            <Block label="Company Name">{settings?.company_name || "Turf'N Texas"}</Block>
+            <Block label="Company Name">{settings?.company_name || ""}</Block>
             <Block label="Make Payment To">
-              <div>{settings?.remit_name || "Christian Clardy"}</div>
+              <div>{settings?.remit_name || ""}</div>
               {remit.map((line) => <div key={line}>{line}</div>)}
             </Block>
             <Block label="Payment Method">{order.payment_method || "Check"}</Block>
@@ -77,7 +77,7 @@ export default function InvoiceSheet({ order, lines, settings, totals, showLogo 
             </div>
             {note && <p className="mt-3 text-xs text-[#ba4444]">{note}</p>}
             <p className="mt-6 text-sm font-bold">{settings?.thank_you}</p>
-            <p className="mt-4 text-4xl" style={{ fontFamily: '"Mrs Saint Delafield", cursive' }}>{settings?.signature_name || "Christian Clardy"}</p>
+            <p className="mt-4 text-4xl" style={{ fontFamily: '"Mrs Saint Delafield", cursive' }}>{settings?.signature_name || ""}</p>
           </div>
         </div>
       </div>

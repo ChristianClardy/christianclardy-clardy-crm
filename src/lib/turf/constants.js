@@ -1,14 +1,31 @@
-// Turf'n Texas is one company inside Clardy.io. Every turf row is pinned to
-// this id in the database so it cannot be filed under another brand.
-export const TURF_COMPANY_ID = "053ff852-852b-4709-8b3b-3fb27c43c0ab";
-// Clardy Construction, LLC. Same organization 065 backfills and this
-// migration stamps onto every turf row.
-export const CLARDY_ORG_ID = "2c9485d2-9b17-48d4-bea7-72770c1e9eb9";
 // Tenant module keys reserved by migration 065. Install is the job board.
 // Distribution is wholesale orders, the catalog, and deliveries.
 export const INSTALL_MODULE = "install";
 export const DISTRIBUTION_MODULE = "distribution";
 export const TURF_COMPANY_NAME = "Turf'n Texas";
+
+// The turf book is the company whose name is Turf'n Texas. The id comes from
+// that company record, not from a constant, so another workspace cannot be
+// routed into it by sharing an id.
+export function isTurfBrand(company) {
+  const name = String(company?.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return name === "turftexas" || name === "turfntexas";
+}
+
+// Blank invoice heading when the company has not saved turf settings yet.
+// Names and addresses come from the company record.
+export function settingsFromCompany(company) {
+  return {
+    company_id: company?.id || null,
+    company_name: company?.invoice_company_name || company?.name || "",
+    remit_name: company?.name || "",
+    remit_address: company?.address || "",
+    thank_you: "We appreciate your business. Please find your invoice details here. Feel free to contact us if you have any questions.",
+    signature_name: "",
+    tax_rate: DEFAULT_TAX_RATE,
+    default_delivery: DEFAULT_DELIVERY,
+  };
+}
 
 // The draft Midland order uses this id in the migration and in the preview.
 export const EE_ORDER_ID = "a5f30000-0000-4000-8000-000000000001";
@@ -40,17 +57,6 @@ export const PURCHASE_STATUSES = [
 export const DEFAULT_TAX_RATE = 0.0825;
 export const DEFAULT_DELIVERY = 400;
 
-export const DEFAULT_SETTINGS = {
-  company_id: TURF_COMPANY_ID,
-  company_name: "Turf'N Texas",
-  remit_name: "Christian Clardy",
-  remit_address: "5882 Caruth Haven Ln\nApt 1302\nDallas, TX 75206",
-  thank_you: "We appreciate your business. Please find your invoice details here. Feel free to contact us if you have any questions.",
-  signature_name: "Christian Clardy",
-  tax_rate: DEFAULT_TAX_RATE,
-  default_delivery: DEFAULT_DELIVERY,
-};
-
 // Stage filter shared by the schedule and the unscheduled report.
 // "paid" matches both tracks. The others belong to one track.
 export const STAGE_FILTERS = [
@@ -65,15 +71,6 @@ export const STAGE_FILTERS = [
   { key: "invoiced", label: "Invoiced", track: "distribution" },
   { key: "paid", label: "Paid", track: "both" },
 ];
-
-// access is null when company-access helpers are not in the database yet
-// (the sidebar then keeps showing every company). A loaded access object
-// hides Turf'n Texas from anyone who is not the owner and not assigned.
-export function canSeeTurf(access) {
-  if (access == null) return true;
-  if (access.isOwner) return true;
-  return (access.companyIds || []).includes(TURF_COMPANY_ID);
-}
 
 export function stageLabel(track, status) {
   const list = track === "distribution" ? ORDER_STATUSES : INSTALL_STAGES;

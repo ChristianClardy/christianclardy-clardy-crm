@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
 import { supabase } from "@/lib/supabase";
 import {
   Plus, Search, Mail, Phone, MapPin, MoreHorizontal, Wrench, ShieldCheck,
@@ -105,7 +105,12 @@ export default function SubcontractorsTab() {
       base44.entities.SubcontractorPortalUser.list("email").catch(() => []),
       // Straight from Supabase so the sidebar company filter doesn't hide
       // acknowledgments: subs are shared across companies.
-      supabase.from("subcontractor_barrier_acknowledgments").select("subcontractor_id, signed_date"),
+      (() => {
+        let query = supabase.from("subcontractor_barrier_acknowledgments").select("subcontractor_id, signed_date");
+        const orgId = getCurrentOrgId();
+        if (orgId) query = query.eq("organization_id", orgId);
+        return query;
+      })(),
     ]);
     setSubs(s);
     setAssignments(a);

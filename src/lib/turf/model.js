@@ -1,6 +1,9 @@
-import { TURF_COMPANY_ID } from "./constants.js";
 import { blankLine } from "./fixtures.js";
 import { newId } from "./schedule.js";
+
+function companyIdOf(model, row) {
+  return row?.company_id || model?.company?.id || null;
+}
 
 function upsert(list, row) {
   const rows = list || [];
@@ -10,11 +13,11 @@ function upsert(list, row) {
 }
 
 export function applyJob(model, job) {
-  return { ...model, jobs: upsert(model.jobs, { ...job, company_id: TURF_COMPANY_ID }) };
+  return { ...model, jobs: upsert(model.jobs, { ...job, company_id: companyIdOf(model, job) }) };
 }
 
 export function applyOrder(model, order, lines) {
-  const saved = { ...order, company_id: TURF_COMPANY_ID };
+  const saved = { ...order, company_id: companyIdOf(model, order) };
   const nextLines = (lines || []).map((line, index) => ({
     ...line,
     id: line.id || newId(),
@@ -29,23 +32,23 @@ export function applyOrder(model, order, lines) {
 }
 
 export function applyCustomer(model, customer) {
-  return { ...model, customers: upsert(model.customers, { ...customer, company_id: TURF_COMPANY_ID }) };
+  return { ...model, customers: upsert(model.customers, { ...customer, company_id: companyIdOf(model, customer) }) };
 }
 
 export function applyProduct(model, product) {
-  return { ...model, products: upsert(model.products, { ...product, company_id: TURF_COMPANY_ID }) };
+  return { ...model, products: upsert(model.products, { ...product, company_id: companyIdOf(model, product) }) };
 }
 
 export function applyPurchase(model, purchase) {
-  return { ...model, purchases: upsert(model.purchases, { ...purchase, company_id: TURF_COMPANY_ID }) };
+  return { ...model, purchases: upsert(model.purchases, { ...purchase, company_id: companyIdOf(model, purchase) }) };
 }
 
 export function applySettings(model, settings) {
-  return { ...model, settings: { ...model.settings, ...settings, company_id: TURF_COMPANY_ID } };
+  return { ...model, settings: { ...model.settings, ...settings, company_id: settings?.company_id || model.company?.id || model.settings?.company_id || null } };
 }
 
 export function applyPayment(model, payment) {
-  return { ...model, payments: [...(model.payments || []), { ...payment, id: payment.id || newId(), company_id: TURF_COMPANY_ID }] };
+  return { ...model, payments: [...(model.payments || []), { ...payment, id: payment.id || newId(), company_id: companyIdOf(model, payment) }] };
 }
 
 export function removePurchase(model, id) {
