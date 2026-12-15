@@ -113,8 +113,8 @@ export default function FollowupsTab() {
   const company = companies.find((c) => c.id === companyId);
   const previewFields = useMemo(() => ({
     ...Object.fromEntries(MERGE_FIELDS.map((f) => [f.key, f.sample])),
-    company_name: (company?.name || "Principle Outdoor Living").trim(),
-    brand_name: (company?.name || "Principle Outdoor Living").trim(),
+    company_name: (company?.name || "your company").trim(),
+    brand_name: (company?.name || "your company").trim(),
     company_phone: company?.phone || "(555) 010-2030",
     brand_phone: company?.phone || "(555) 010-2030",
   }), [company]);

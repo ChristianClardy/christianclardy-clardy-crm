@@ -170,7 +170,7 @@ export default function BuilderPortal({ portal = null }) {
           </h1>
           <p className="text-sm" style={{ color: "#7a6e66" }}>
             Welcome{subcontractors[0]?.name ? `, ${subcontractors[0].name}` : ""}. Before you can see your jobs, schedule or daily logs,
-            your company needs to read and sign the Principle Outdoor Living Subcontractor Agreement below.
+            your company needs to read and sign the subcontractor agreement below.
           </p>
           <Button onClick={() => setAckDialog({ open: true, ack: null, subId: portal.subcontractor_id })} className="w-full sm:w-auto" style={{ backgroundColor: "#b5965a", color: "#f5f0eb" }}>
             <FileSignature className="w-4 h-4 mr-1" /> Read and sign the agreement

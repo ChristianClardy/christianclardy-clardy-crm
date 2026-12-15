@@ -214,7 +214,7 @@ export default function ClientDetail() {
             className="text-sm text-slate-500 hover:text-slate-700 flex items-center gap-1 mb-3"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Contacts
+            Back to Customers
           </Link>
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center">

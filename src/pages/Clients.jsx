@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import ClientWorkflowControl from "@/components/clients/ClientWorkflowControl";
+import CompaniesView from "@/components/crm/CompaniesView";
 import { useCompanyScope, scopeFilter } from "@/lib/companyScope";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 
@@ -57,6 +58,7 @@ export default function Clients() {
   const [companyProfiles, setCompanyProfiles] = useState([]);
   const [loading, setLoading]           = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [customerTab, setCustomerTab] = useState(() => new URLSearchParams(window.location.search).get("tab") === "businesses" ? "businesses" : "people");
   const [selectedCompany, setSelectedCompany] = useState("__all__");
   const [isDialogOpen, setIsDialogOpen]   = useState(false);
   const [editingClient, setEditingClient] = useState(null);
@@ -228,6 +230,17 @@ export default function Clients() {
     }
   };
 
+  if (customerTab === "businesses") {
+    return (
+      <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-4">
+        <button type="button" onClick={() => setCustomerTab("people")} className="text-sm font-medium text-amber-700">Customers</button>
+        <h1 className="text-2xl font-bold text-slate-900">Businesses</h1>
+        <p className="text-sm text-slate-500">A customer’s company. This is not a brand you operate, and it is not the workspace.</p>
+        <CompaniesView />
+      </div>
+    );
+  }
+
   if (loading) return (
     <div className="flex items-center justify-center min-h-screen">
       <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
@@ -239,8 +252,12 @@ export default function Clients() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight">Contacts</h1>
-          <p className="text-slate-500 mt-1">{scopedClients.length} total contacts</p>
+          <div className="mb-2 flex gap-2">
+            <button type="button" className="rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-medium text-white">People</button>
+            <button type="button" onClick={() => setCustomerTab("businesses")} className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600">Businesses</button>
+          </div>
+          <h1 className="text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight">Customers</h1>
+          <p className="text-slate-500 mt-1">{scopedClients.length} customers</p>
         </div>
         <Button
           onClick={openNewDialog}

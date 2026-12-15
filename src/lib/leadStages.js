@@ -32,6 +32,34 @@ export const DEAD_LEAD_STATUSES = ["Lost/No Decision"];
 // Saved stages from pipeline_stages, falling back to LEAD_STAGES when the
 // table isn't there yet (migration 065) or the tenant has none. The seeded
 // labels match LEAD_STAGES, so nothing moves until someone edits them.
+const STAGE_COLORS = [
+  { color: "bg-slate-400", headerBg: "bg-slate-50", dropBg: "bg-slate-100" },
+  { color: "bg-amber-400", headerBg: "bg-amber-50", dropBg: "bg-amber-100" },
+  { color: "bg-blue-400", headerBg: "bg-blue-50", dropBg: "bg-blue-100" },
+  { color: "bg-purple-400", headerBg: "bg-purple-50", dropBg: "bg-purple-100" },
+  { color: "bg-violet-400", headerBg: "bg-violet-50", dropBg: "bg-violet-100" },
+  { color: "bg-fuchsia-400", headerBg: "bg-fuchsia-50", dropBg: "bg-fuchsia-100" },
+  { color: "bg-indigo-400", headerBg: "bg-indigo-50", dropBg: "bg-indigo-100" },
+  { color: "bg-cyan-400", headerBg: "bg-cyan-50", dropBg: "bg-cyan-100" },
+  { color: "bg-teal-400", headerBg: "bg-teal-50", dropBg: "bg-teal-100" },
+  { color: "bg-yellow-400", headerBg: "bg-yellow-50", dropBg: "bg-yellow-100" },
+  { color: "bg-emerald-400", headerBg: "bg-emerald-50", dropBg: "bg-emerald-100" },
+  { color: "bg-rose-400", headerBg: "bg-rose-50", dropBg: "bg-rose-100" },
+];
+
+// The board columns are the workspace's saved pipeline stages (Settings),
+// falling back to the built-in list when none are saved yet.
+export function columnsForStages(stages) {
+  const list = stages?.length ? stages : LEAD_STAGES;
+  return list.map((label, index) => ({
+    key: `stage_${index}`,
+    label,
+    match: [label],
+    defaultStatus: label,
+    ...STAGE_COLORS[index % STAGE_COLORS.length],
+  }));
+}
+
 export function usePipelineStages() {
   const [stages, setStages] = useState(LEAD_STAGES);
   useEffect(() => {

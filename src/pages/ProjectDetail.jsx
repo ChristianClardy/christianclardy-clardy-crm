@@ -67,6 +67,8 @@ import { useRolePermissions } from "@/lib/useRolePermissions";
 import { PROJECT_TAB_MODULE } from "@/lib/permissions";
 import ProjectStatusPicker from "@/components/projects/ProjectStatusPicker";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import { jobUsesSelections } from "@/lib/navigation";
+import { tenantDemo } from "@/lib/tenantPreview";
 import ProjectMarginLines from "@/components/financials/ProjectMarginLines";
 
 const statusStyles = {
@@ -83,18 +85,12 @@ const statusStyles = {
 // `currentTab === key` section below.
 const PROJECT_TABS = [
   { key: "overview",      label: "Overview",        icon: LayoutGrid },
-  { key: "permits",       label: "Permits",         icon: FileText },
-  { key: "selections",    label: "Pool Selections", icon: Droplets },
   { key: "schedule",      label: "Schedule",        icon: Calendar },
-  { key: "appointments",  label: "Appointments",    icon: Calendar },
-  { key: "photos",        label: "Photos",          icon: Images },
   { key: "files",         label: "Files",           icon: Paperclip },
-  { key: "collaboration", label: "Comments",        icon: MessageSquare },
-  { key: "contracts",     label: "Contracts",       icon: FileSignature },
-  { key: "changeorders",  label: "Change Orders",   icon: FilePen },
+  { key: "selections",    label: "Selections",      icon: Droplets, when: "selections" },
+  { key: "changeorders",  label: "Change orders",   icon: FilePen },
   { key: "cashflow",      label: "Billing",         icon: TrendingUp },
-  { key: "financials",    label: "Job Cost",        icon: BarChart3 },
-  { key: "accounting",    label: "AP & Cash",       icon: DollarSign },
+  { key: "costs",         label: "Costs",           icon: BarChart3 },
 ];
 
 export default function ProjectDetail() {
@@ -111,13 +107,21 @@ export default function ProjectDetail() {
   const [clients, setClients] = useState([]);
   const [companies, setCompanies] = useState([]);
   // "sheet" and "timeline" were the old schedule tabs; old links land on Schedule.
-  const tabAlias = { sheet: "schedule", timeline: "schedule" };
+  const tabAlias = {
+    sheet: "schedule", timeline: "schedule", appointments: "schedule",
+    photos: "files", permits: "overview", collaboration: "overview", contracts: "overview",
+    financials: "costs", accounting: "costs", cashflow: "cashflow",
+  };
+  const [hasSelections, setHasSelections] = useState(false);
   const initialTab = tabAlias[requestedTab] || requestedTab;
   const [activeTab, setActiveTab] = useState(PROJECT_TABS.some((t) => t.key === initialTab) ? initialTab : "overview");
   // Tabs and dollar amounts follow the role's permissions (src/lib/permissions.js).
   const { can, loading: permsLoading } = useRolePermissions();
   // Every tab shows; one the role can't open has a lock and shows "no access".
-  const tabAllowed = (key) => !PROJECT_TAB_MODULE[key] || can(PROJECT_TAB_MODULE[key]);
+  const tabAllowed = (key) => {
+    if (key === "costs") return can("job_costs") || can("project_billing");
+    return !PROJECT_TAB_MODULE[key] || can(PROJECT_TAB_MODULE[key]);
+  };
   const currentTab = tabAllowed(activeTab) ? activeTab : "locked";
   const canSeeMoney = can("job_costs") || can("project_billing");
   const [subcontractors, setSubcontractors] = useState([]);
@@ -193,6 +197,27 @@ export default function ProjectDetail() {
   }, [requestedTab]);
 
   useEffect(() => {
+    if (!projectId) { setHasSelections(false); return; }
+    base44.entities.PoolSelection.filter({ project_id: projectId })
+      .then((rows) => setHasSelections((rows || []).length > 0))
+      .catch(() => setHasSelections(false));
+  }, [projectId]);
+
+  useEffect(() => {
+    if (tenantDemo() && projectId === "demo") {
+      setProject({
+        id: "demo",
+        name: "Sample pool",
+        project_type: "Pool",
+        status: "in_progress",
+        address: "123 Example St",
+        client_id: null,
+      });
+      setHasSelections(true);
+      setClient(null);
+      setLoading(false);
+      return;
+    }
     if (!projectId) {
       setProject(null);
       setClient(null);
@@ -347,7 +372,7 @@ export default function ProjectDetail() {
 
       {/* Tab Navigation */}
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto max-w-full">
-        {PROJECT_TABS.map(({ key, label, icon: Icon }) => (
+        {PROJECT_TABS.filter((tab) => tab.when !== "selections" || jobUsesSelections(project, hasSelections)).map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             onClick={() => {
@@ -377,7 +402,7 @@ export default function ProjectDetail() {
         </div>
       )}
 
-      {currentTab === "contracts" && (
+      {currentTab === "overview" && (
         <div className="bg-white rounded-2xl border border-slate-200">
           <div className="px-6 pt-5">
             <h2 className="text-lg font-semibold text-slate-900">Contracts</h2>
@@ -394,7 +419,7 @@ export default function ProjectDetail() {
       {currentTab === "changeorders" && (
         <ChangeOrdersPanel
           project={project}
-          onSend={(co) => { setSendChangeOrderId(co.id); setActiveTab("contracts"); }}
+          onSend={(co) => { setSendChangeOrderId(co.id); setActiveTab("overview"); }}
         />
       )}
 
@@ -410,7 +435,7 @@ export default function ProjectDetail() {
         </div>
       )}
 
-       {currentTab === "appointments" && (
+       {currentTab === "schedule" && (
          <div className="grid gap-6 xl:grid-cols-2">
            <AppointmentsPanel
              title="Project Appointments"
@@ -427,7 +452,7 @@ export default function ProjectDetail() {
        )}
 
        {/* Permit tab */}
-       {currentTab === "permits" && (
+       {currentTab === "overview" && (
          <PermitTracker project={project} onProjectUpdated={loadData} />
        )}
 
@@ -437,17 +462,17 @@ export default function ProjectDetail() {
        )}
 
        {/* Photos tab */}
-       {currentTab === "photos" && (
+       {currentTab === "files" && (
          <PhotoGallery projectId={projectId} />
        )}
 
        {/* Financials tab */}
-       {currentTab === "financials" && (
+       {currentTab === "costs" && (
          <ProjectFinancials project={project} onUpdateProject={loadData} />
        )}
 
        {/* Accounting tab — AP, lien waivers, cash flow projection */}
-       {currentTab === "accounting" && (
+       {currentTab === "costs" && (
          <ProjectAccounting project={project} />
        )}
 
@@ -470,7 +495,7 @@ export default function ProjectDetail() {
        )}
 
        {/* Collaboration tab */}
-       {currentTab === "collaboration" && (
+       {currentTab === "overview" && (
          <div className="bg-white rounded-2xl border border-slate-200 p-6">
            <CommentSection entityType="project" entityId={projectId} />
          </div>

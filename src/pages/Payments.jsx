@@ -16,6 +16,23 @@ import { cn } from "@/lib/utils";
 import { qbCall, qbAutoPush, useQbConnected } from "@/lib/quickbooks";
 import { isPartlyPaid, drawRemaining } from "@/lib/draws";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import FinanceDashboard from "./FinanceDashboard";
+import Reports from "./Reports";
+
+function MoneyTabs({ tab, onChange }) {
+  const items = [
+    ["invoices", "Invoices"],
+    ["jobcost", "Job cost"],
+    ["reports", "Job status"],
+  ];
+  return (
+    <div className="flex gap-2">
+      {items.map(([key, label]) => (
+        <button key={key} type="button" onClick={() => onChange(key)} className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === key ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"}`}>{label}</button>
+      ))}
+    </div>
+  );
+}
 
 const statusStyles = {
   pending: "bg-slate-100 text-slate-600",
@@ -44,6 +61,10 @@ export default function Payments() {
   });
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [moneyTab, setMoneyTab] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    return ["jobcost", "reports"].includes(requested) ? requested : "invoices";
+  });
 
   useEffect(() => {
     loadData();
@@ -212,6 +233,16 @@ const visibleProjects = useMemo(() => selectedCompanyScope === "all" ? projects 
     }
   };
 
+  if (moneyTab !== "invoices") {
+    return (
+      <div className="mx-auto max-w-7xl space-y-4 p-6 lg:p-8">
+        <h1 className="text-2xl font-bold text-slate-900 lg:text-3xl">Money</h1>
+        <MoneyTabs tab={moneyTab} onChange={setMoneyTab} />
+        {moneyTab === "jobcost" ? <FinanceDashboard embedded /> : <Reports embedded />}
+      </div>
+    );
+  }
+
   if (loading) {
     return <div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-amber-500 border-t-transparent" /></div>;
   }
@@ -220,8 +251,9 @@ const visibleProjects = useMemo(() => selectedCompanyScope === "all" ? projects 
     <div className="mx-auto max-w-7xl space-y-6 p-6 lg:p-8">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 lg:text-3xl">Payments</h1>
-          <p className="mt-1 text-slate-500">Track draw schedules and payment activity.</p>
+          <h1 className="text-2xl font-bold text-slate-900 lg:text-3xl">Money</h1>
+          <p className="mt-1 text-slate-500">Invoices, payments, and what is overdue.</p>
+          <div className="mt-3"><MoneyTabs tab={moneyTab} onChange={setMoneyTab} /></div>
         </div>
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
           <div className="relative w-full sm:min-w-[320px]">

@@ -41,6 +41,7 @@ import { confirmAction } from "@/components/ui/confirm-dialog";
 import { fetchMyCompanyAccess, fetchCompanyAssignments, saveCompanyAssignments } from "@/lib/companyAccess";
 import WorkspaceTab from "@/components/settings/WorkspaceTab";
 import BillingTab from "@/components/settings/BillingTab";
+import Municipalities from "./Municipalities";
 import { Blocks, CreditCard } from "lucide-react";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -1335,10 +1336,11 @@ const TAB_GROUPS = [
   {
     label: "Company",
     tabs: [
-      { key: "organization", label: "Organization", icon: Building2, description: "Organization details, members, and pending invitations." },
-      { key: "workspace", label: "Workspace", icon: Blocks, description: "Modules, branding, pipeline stages, custom fields, tax, and price lists for this company." },
+      { key: "organization", label: "Workspace", icon: Building2, description: "The subscribing account: name, members, and invitations." },
+      { key: "workspace", label: "Modules", icon: Blocks, description: "Which parts of the product this workspace has turned on." },
       { key: "billing", label: "Billing", icon: CreditCard, description: "Plan and subscription. Job payments are separate and stay the record of truth." },
-      { key: "companies",    label: "Companies",    icon: Building2, description: "The companies you run work under, used by the sidebar company switcher." },
+      { key: "companies",    label: "Brands",    icon: Building2, description: "The brands you run work under. The sidebar switcher uses this list." },
+      { key: "municipalities", label: "Permit portals", icon: Building2, description: "City permit logins for this workspace." },
       { key: "appearance",   label: "Appearance",   icon: Palette,   description: "Color scheme and light / dark mode." },
     ],
   },
@@ -1362,8 +1364,10 @@ const TAB_GROUPS = [
 const ALL_TABS = TAB_GROUPS.flatMap((g) => g.tabs);
 const DEFAULT_TAB = "teamSubs";
 
+const TAB_ALIAS = { brands: "companies", modules: "workspace" };
 const tabFromUrl = () => {
-  const t = new URLSearchParams(window.location.search).get("tab");
+  const requested = new URLSearchParams(window.location.search).get("tab");
+  const t = TAB_ALIAS[requested] || requested;
   return ALL_TABS.some((x) => x.key === t) ? t : DEFAULT_TAB;
 };
 
@@ -1382,6 +1386,7 @@ const TAB_CONTENT = {
   templates:      TemplatesTab,
   docusign:       DocuSignTab,
   quickbooks:     QuickBooksTab,
+  municipalities: Municipalities,
 };
 
 export default function Settings() {

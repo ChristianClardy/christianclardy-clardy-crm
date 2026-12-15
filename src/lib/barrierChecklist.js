@@ -1,4 +1,5 @@
-// Principle Outdoor Living — Pool Construction Barrier Safety Policy.
+// Pool construction barrier safety checklist.
+// The company name is filled in when a subcontractor signs.
 // Mirrors "Daily Subcontractor Barrier Checklist.docx" (sections A–D) and
 // "Subcontractor Requirements for Barrier Policy.docx" (acknowledgment terms).
 // Item keys are persisted in barrier_daily_logs.checklist — don't rename them.
@@ -71,39 +72,50 @@ export const CHECKLIST_SECTIONS = [
   },
 ];
 
+export function companyLabel(companyName) {
+  const name = String(companyName || "").trim();
+  return name || "the company";
+}
+
 export const CERTIFICATION_TEXT =
-  "I certify that I inspected the pool construction barrier and, to the best of my knowledge, the site was secured in accordance with the Principle Outdoor Living Pool Construction Barrier Safety Policy.";
+  "I certify that I inspected the pool construction barrier and, to the best of my knowledge, the site was secured in accordance with the company pool construction barrier safety policy.";
 
 // The one Subcontractor Agreement every sub signs, whatever their trade.
 // Signing it is what the "signed" status on a sub means everywhere.
-export const AGREEMENT_TITLE = "Principle Outdoor Living Subcontractor Agreement";
+// The company name is filled in when the agreement is shown or signed.
+export const AGREEMENT_TITLE = "Subcontractor Agreement";
+
+export function agreementTitle(companyName) {
+  return `${companyLabel(companyName)} Subcontractor Agreement`;
+}
 
 export const ACKNOWLEDGMENT_TEXT =
-  "The undersigned acknowledges receipt of the Principle Outdoor Living Subcontractor Agreement and agrees to comply with it on every Principle Outdoor Living project, including the pool construction barrier safety requirements on any pool or spa project, the Friday payment schedule, and the subcontractor direct warranty and charge back terms described above.";
+  "The undersigned acknowledges receipt of the Subcontractor Agreement and agrees to comply with it on every project for this company, including the pool construction barrier safety requirements on any pool or spa project, the Friday payment schedule, and the subcontractor direct warranty and charge back terms described above.";
 
 // Barrier items are condensed from sections 2–9 of the barrier requirements
 // doc; they apply whenever the sub works on a pool or spa project. Payment,
 // warranty and charge back terms apply to all work. Shown before signing.
 export const SUB_REQUIREMENTS = [
-  ["Pool barrier safety (pool and spa projects)", "Items 2–9 apply whenever Subcontractor works on a Principle pool or spa project, whatever Subcontractor's trade."],
-  ["No unsecured pool excavation", "Never leave an excavation or partially completed pool unsecured. If a barrier is damaged, missing, displaced, or inadequate: secure the area, notify the Principle Site Supervisor or PM, prevent unauthorized access, and don't leave until it's addressed."],
-  ["Fencing", "Construction fencing (min. 4 ft high) surrounds the pool site from excavation until the permanent barrier is complete. Never remove, relocate, cut, or compromise it without Principle's authorization."],
+  ["Pool barrier safety (pool and spa projects)", "Items 2–9 apply whenever Subcontractor works on a pool or spa project, whatever Subcontractor's trade."],
+  ["No unsecured pool excavation", "Never leave an excavation or partially completed pool unsecured. If a barrier is damaged, missing, displaced, or inadequate: secure the area, notify the site supervisor or project manager, prevent unauthorized access, and don't leave until it's addressed."],
+  ["Fencing", "Construction fencing (min. 4 ft high) surrounds the pool site from excavation until the permanent barrier is complete. Never remove, relocate, cut, or compromise it without the company's authorization."],
   ["Gates", "Keep construction gates closed and secured when not in active use. Never prop open, leave unsecured, disable locks, remove hardware, or leave a gate open when leaving the property."],
   ["Materials & equipment", "Never place ladders, scaffolding, machinery, materials, debris, furniture, or other objects where they create a way to climb over or enter the barrier."],
-  ["Temporary removal", "Coordinate with Principle before temporarily removing/relocating fencing. Control the opening for the shortest practical time and restore the barrier immediately after."],
-  ["Damage to barrier", "Any sub that damages a barrier must immediately notify Principle and help restore it. Don't assume another contractor will find or fix it."],
-  ["Permanent barrier work", "Follow approved plans, manufacturer's instructions, applicable requirements, and Principle's direction (height, clearance, openings, gate, latch, access control)."],
-  ["Stop-work", "Principle may stop work whenever a sub's activities create an unsafe or unsecured pool-access condition. Work resumes only once corrected to Principle's satisfaction."],
+  ["Temporary removal", "Coordinate with the company before temporarily removing/relocating fencing. Control the opening for the shortest practical time and restore the barrier immediately after."],
+  ["Damage to barrier", "Any sub that damages a barrier must immediately notify the company and help restore it. Don't assume another contractor will find or fix it."],
+  ["Permanent barrier work", "Follow approved plans, manufacturer's instructions, applicable requirements, and the company's direction (height, clearance, openings, gate, latch, access control)."],
+  ["Stop-work", "The company may stop work whenever a sub's activities create an unsafe or unsecured pool-access condition. Work resumes only once corrected to the company's satisfaction."],
   ["Payment schedule", "Payouts and payments are made on Fridays. Work must be completed by Wednesday at 5:00 PM to be paid that Friday. Work completed after Wednesday at 5:00 PM will be paid the following Friday."],
-  ["Subcontractor direct warranty", "Subcontractor directly warrants its own work and materials to Principle and the homeowner. Subcontractor must take care of any warranty call within 2 weeks (14 days) of being notified by Principle."],
-  ["What is warrantable", "Not every call is a warranty item. Warranty covers defects in Subcontractor's workmanship or in materials Subcontractor supplied or installed. It does not cover normal wear and tear, damage caused by the homeowner or others, misuse or lack of maintenance, weather or acts of nature, or work and materials Subcontractor did not perform or supply. Principle will tell Subcontractor, with each warranty call, why it is Subcontractor's responsibility."],
-  ["Charge back", "If Subcontractor does not take care of a warrantable call within 2 weeks, Principle will have the warranty work completed and the full cost will be charged back to Subcontractor. The charge back will be deducted from Subcontractor's next check, or, if no payment is due, billed to Subcontractor's company."],
+  ["Subcontractor direct warranty", "Subcontractor directly warrants its own work and materials to the company and the homeowner. Subcontractor must take care of any warranty call within 2 weeks (14 days) of being notified by the company."],
+  ["What is warrantable", "Not every call is a warranty item. Warranty covers defects in Subcontractor's workmanship or in materials Subcontractor supplied or installed. It does not cover normal wear and tear, damage caused by the homeowner or others, misuse or lack of maintenance, weather or acts of nature, or work and materials Subcontractor did not perform or supply. the company will tell Subcontractor, with each warranty call, why it is Subcontractor's responsibility."],
+  ["Charge back", "If Subcontractor does not take care of a warrantable call within 2 weeks, the company will have the warranty work completed and the full cost will be charged back to Subcontractor. The charge back will be deducted from Subcontractor's next check, or, if no payment is due, billed to Subcontractor's company."],
 ];
 
 // The terms exactly as shown when someone signs, stored on the signed row
 // (agreement_snapshot, 042) so its PDF always shows what was agreed to.
-export const agreementSnapshot = () => ({
-  title: AGREEMENT_TITLE,
+export const agreementSnapshot = (companyName) => ({
+  title: agreementTitle(companyName),
+  company_name: companyLabel(companyName),
   requirements: SUB_REQUIREMENTS.map(([title, body]) => ({ title, body })),
   acknowledgment: ACKNOWLEDGMENT_TEXT,
 });
