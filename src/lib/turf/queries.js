@@ -1,6 +1,12 @@
 import { supabase } from "@/lib/supabase";
 import { settingsFromCompany } from "./constants.js";
+import { describeLoadError } from "./errors.js";
 import { applySchedulePatch, newId } from "./schedule.js";
+
+// Company profiles are read by id, name, address, and workspace. An optional
+// invoice-heading column from an early migration is not on this database, and
+// asking for it made the whole page fail.
+const COMPANY_COLUMNS = "id, name, address, organization_id";
 
 const MISSING_ORG = "This company is not tied to a workspace. The change was not saved.";
 
@@ -21,10 +27,13 @@ function fail(error) {
   if (error) throw error;
 }
 
-async function readOptional(query) {
+async function readOptional(query, notes) {
   const result = await query;
   if (!result.error) return result.data;
-  if (isMissingTurfSchema(result.error)) return null;
+  if (isMissingTurfSchema(result.error)) {
+    if (notes && !notes.length) notes.push(describeLoadError(result.error));
+    return null;
+  }
   throw result.error;
 }
 
@@ -36,24 +45,28 @@ export async function loadTurf(company) {
       jobs: [], leads: [], projects: [], estimates: [], events: [], payments: [],
       company: company || null,
       schemaReady: false,
+      schemaNote: company?.id
+        ? "This company is not tied to a workspace, so its turf records were not loaded."
+        : "",
     };
   }
   const companyId = company.id;
   const orgId = company.organization_id;
+  const notes = [];
   const scoped = (query) => query.eq("organization_id", orgId);
   const [settings, customers, products, orders, lines, purchases, jobs, leads, projects, estimates, events, profileResult] = await Promise.all([
-    readOptional(supabase.from("turf_settings").select("*").eq("company_id", companyId).eq("organization_id", orgId).maybeSingle()),
-    readOptional(supabase.from("turf_customers").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("name")),
-    readOptional(supabase.from("turf_products").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("sort_order")),
-    readOptional(supabase.from("turf_orders").select(ORDER_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at", { ascending: false })),
-    readOptional(scoped(supabase.from("turf_order_lines").select("*")).order("sort_order")),
-    readOptional(supabase.from("turf_supplier_purchases").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("created_at")),
-    readOptional(supabase.from("turf_install_jobs").select(JOB_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at")),
+    readOptional(supabase.from("turf_settings").select("*").eq("company_id", companyId).eq("organization_id", orgId).maybeSingle(), notes),
+    readOptional(supabase.from("turf_customers").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("name"), notes),
+    readOptional(supabase.from("turf_products").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("sort_order"), notes),
+    readOptional(supabase.from("turf_orders").select(ORDER_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at", { ascending: false }), notes),
+    readOptional(scoped(supabase.from("turf_order_lines").select("*")).order("sort_order"), notes),
+    readOptional(supabase.from("turf_supplier_purchases").select("*").eq("company_id", companyId).eq("organization_id", orgId).order("created_at"), notes),
+    readOptional(supabase.from("turf_install_jobs").select(JOB_COLUMNS).eq("company_id", companyId).eq("organization_id", orgId).order("created_at"), notes),
     supabase.from("leads").select("id, full_name, status, company_id, property_address, address, next_action, estimated_budget, phone, email, project_description, notes, linked_contact_id").eq("company_id", companyId).eq("organization_id", orgId),
     supabase.from("projects").select("id, name, status, company_id, address, contract_value, costs_to_date, start_date, end_date, project_manager, client_id, notes").eq("company_id", companyId).eq("organization_id", orgId),
     supabase.from("estimates").select("id, title, status, company_id, project_id, client_id, total, issue_date, notes").eq("company_id", companyId).eq("organization_id", orgId),
     supabase.from("calendar_events").select("id, title, start_datetime, project_id, linked_project_id, lead_id, company_id").eq("company_id", companyId).eq("organization_id", orgId),
-    supabase.from("company_profiles").select("id, name, address, organization_id, invoice_company_name").eq("id", companyId).eq("organization_id", orgId).maybeSingle(),
+    supabase.from("company_profiles").select(COMPANY_COLUMNS).eq("id", companyId).eq("organization_id", orgId).maybeSingle(),
   ]);
   fail(leads.error);
   fail(projects.error);
@@ -86,6 +99,7 @@ export async function loadTurf(company) {
     payments: payments.data || [],
     company: loadedCompany,
     schemaReady,
+    schemaNote: notes[0] || "",
   };
 }
 

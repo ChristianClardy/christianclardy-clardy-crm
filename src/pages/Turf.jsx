@@ -3,7 +3,8 @@ import { DISTRIBUTION_MODULE, INSTALL_MODULE, isTurfBrand, TURF_COMPANY_NAME } f
 import { supabase } from "@/lib/supabase";
 import { useTenant } from "@/lib/TenantContext";
 import { applyCustomer, applyJob, applyOrder, applyPayment, applyProduct, applyPurchase, applySettings, removePurchase } from "@/lib/turf/model";
-import { isMissingTurfSchema, loadTurf, persistSchedulePatch, recordPayment, saveCustomer, saveJob, saveOrder, saveProduct, savePurchase, deletePurchase, saveSettings } from "@/lib/turf/queries";
+import { describeLoadError } from "@/lib/turf/errors";
+import { loadTurf, persistSchedulePatch, recordPayment, saveCustomer, saveJob, saveOrder, saveProduct, savePurchase, deletePurchase, saveSettings } from "@/lib/turf/queries";
 import { applySchedulePatch } from "@/lib/turf/schedule";
 import { useRolePermissions } from "@/lib/useRolePermissions";
 import TurfWorkspace from "@/components/turf/TurfWorkspace";
@@ -16,7 +17,6 @@ export default function Turf({ presentation = "module", company: companyProp = n
   const [access, setAccess] = useState(undefined);
   const [model, setModel] = useState(null);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
 
   const refresh = async () => {
     const data = await loadTurf(model?.company || companyProp);
@@ -25,31 +25,34 @@ export default function Turf({ presentation = "module", company: companyProp = n
 
   useEffect(() => {
     let live = true;
+    setError("");
+    setModel(null);
+    setAccess(undefined);
+    if (!companyProp?.id && tenant.loading) return undefined;
     (async () => {
       let company = companyProp;
       if (!company?.id) {
-        const { data, error: companyError } = await supabase.from("company_profiles").select("id, name, address, organization_id, invoice_company_name");
+        // Name match only. The id and organization come from the row, and the
+        // read stays inside the signed-in workspace when that id is known.
+        let request = supabase.from("company_profiles").select("id, name, address, organization_id");
+        if (tenant.organization?.id) request = request.eq("organization_id", tenant.organization.id);
+        const { data, error: companyError } = await request;
         if (companyError) throw companyError;
         company = (data || []).find((row) => isTurfBrand(row)) || null;
       }
       if (!live) return;
-      const visible = !!company;
+      const visible = !!company?.id;
       setAccess(visible ? { companyIds: [company.id] } : { companyIds: [] });
       if (!visible) return;
-      try {
-        const data = await loadTurf(company);
-        if (!live) return;
-        setModel(data);
-      } catch (err) {
-        if (!live) return;
-        if (isMissingTurfSchema(err)) setPending(true);
-        else setError(err?.message || `Could not load ${company.name || TURF_COMPANY_NAME}.`);
-      }
-    })().catch((err) => { if (live) setError(err?.message || "Could not load this company."); });
+      const data = await loadTurf(company);
+      if (!live) return;
+      setModel(data);
+    })().catch((err) => { if (live) setError(describeLoadError(err)); });
     return () => { live = false; };
-  }, [companyProp]);
+  }, [companyProp, tenant.loading, tenant.organization?.id]);
 
-  if (access === undefined || roleLoading) return <Spinner />;
+  if (error && !model) return <div className="mx-auto max-w-xl p-10 text-sm text-red-700">{error}</div>;
+  if (access === undefined || roleLoading || (!companyProp?.id && tenant.loading)) return <Spinner />;
   if (!access.companyIds?.length) {
     return (
       <div className="mx-auto max-w-lg p-10 text-center">
@@ -66,15 +69,6 @@ export default function Turf({ presentation = "module", company: companyProp = n
       </div>
     );
   }
-  if (pending) {
-    return (
-      <div className="mx-auto max-w-xl p-10">
-        <h1 className="text-lg font-semibold text-slate-900">Turf&apos;n Texas is not in the database yet</h1>
-        <p className="mt-2 text-sm text-slate-600">Apply <span className="font-medium">065_multi_tenant_foundation.sql</span> first, then <span className="font-medium">066_turf_texas.sql</span>. Neither file has been run. After both are approved, this page loads the catalog and the Midland order.</p>
-      </div>
-    );
-  }
-  if (error) return <div className="mx-auto max-w-xl p-10 text-sm text-red-700">{error}</div>;
   if (!model) return <Spinner />;
 
   const run = async (work) => {
@@ -90,7 +84,7 @@ export default function Turf({ presentation = "module", company: companyProp = n
   return (
     <>
       {error && <div className="mx-auto mt-4 max-w-screen-2xl px-6 text-sm text-red-700">{error}</div>}
-      {model.schemaReady === false && <div className="mx-auto mt-4 max-w-screen-2xl px-6 text-sm text-amber-800">The schedule is reading Turf&apos;n Texas projects and sold leads already in the database. Wholesale orders, the price catalog, and saved schedule edits wait on migration 066, which has not been applied.</div>}
+      {model.schemaNote && <div className="mx-auto mt-4 max-w-screen-2xl px-6 text-sm text-amber-800">{model.schemaNote}</div>}
       {!model.company && <div className="mx-auto mt-4 max-w-screen-2xl px-6 text-sm text-amber-800">The Turf&apos;n Texas company id was not found on company profiles. New rows cannot be saved until that company exists.</div>}
       <TurfWorkspace
         model={model}
