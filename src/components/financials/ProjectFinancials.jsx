@@ -3,9 +3,9 @@ import { base44 } from "@/api/base44Client";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import {
-  Plus, Pencil, Check,
+  Plus, Pencil,
   Search, FileText, Link2, Link2Off, ExternalLink, RefreshCw,
-  X, Loader2,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import QbJobActuals from "@/components/quickbooks/QbJobActuals";
-import { projectedProfit as profitFor, PROFIT_BASIS_LABEL, approvedChangeOrderTotals } from "@/lib/projectProfit";
+import { actualSoFar, formatMarginPercent, formatProfitMoney, PROFIT_BASIS_LABEL } from "@/lib/projectProfit";
+import { useProjectProfit } from "@/lib/estimatedProfit";
 import ProjectedProfitDialog from "@/components/financials/ProjectedProfitDialog";
 import JobCostBreakdown from "@/components/financials/JobCostBreakdown";
 import { sectionsFromEstimate, rebuildFromEstimates, isLegacyBreakdown } from "@/lib/jobCostFromEstimate";
@@ -146,6 +147,7 @@ export default function ProjectFinancials({ project, onUpdateProject }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [kpiEditOpen, setKpiEditOpen] = useState(false);
   const [kpiForm, setKpiForm] = useState({});
+  const { result: profit } = useProjectProfit(project);
 
   // With no estimate linked, start from simple sections to fill in by hand.
   const [sections, setSections] = useState(() => ["Labor", "Materials", "Subcontractors"].map((name) => ({
@@ -262,17 +264,7 @@ export default function ProjectFinancials({ project, onUpdateProject }) {
   const contractTotal = project.contract_value || 0;
   const collected     = project.billed_to_date || 0;
   const costsToDate   = project.costs_to_date  || 0;
-  // Approved change orders count toward the 30% projected profit.
   const [profitOpen, setProfitOpen] = useState(false);
-  const [approvedCoTotal, setApprovedCoTotal] = useState(0);
-  useEffect(() => {
-    base44.entities.ChangeOrder.filter({ project_id: project.id })
-      .then((cos) => setApprovedCoTotal(approvedChangeOrderTotals(cos)[project.id] || 0))
-      .catch(() => setApprovedCoTotal(0));
-  }, [project.id, project.updated_at]);
-  // Builder fee, else 30% of contract + approved change orders, unless overridden (src/lib/projectProfit.js).
-  const profit = profitFor({ ...project, approved_change_orders_total: approvedCoTotal });
-  const projectedProfit = profit.amount;
 
   const openKpiEdit = () => {
     setKpiForm({
@@ -311,7 +303,7 @@ export default function ProjectFinancials({ project, onUpdateProject }) {
     { label: "Collected",             value: collected,         field: "billed_to_date", color: "text-emerald-600",  editable: true },
     { label: "Costs to Date",         value: costsToDate,       field: "costs_to_date",  color: "text-blue-600",     editable: true },
     { label: "Remaining to Collect",  value: contractTotal - collected, color: (contractTotal - collected) > 0 ? "text-amber-600" : "text-slate-500", editable: false },
-    { label: "Projected Profit",      value: projectedProfit,   color: projectedProfit >= 0 ? "text-emerald-600" : "text-rose-600", profit: true },
+    { label: "Projected Profit", profit: true },
   ];
 
   return (
@@ -399,9 +391,20 @@ export default function ProjectFinancials({ project, onUpdateProject }) {
               <p className="text-xs text-slate-500 uppercase tracking-wider font-medium mb-1">{kpi.label}</p>
               {kpi.profit ? (
                 <div>
-                  <p className={cn("text-xl font-bold px-2 py-1", kpi.color)}>{fmt(kpi.value)}</p>
-                  <p className="text-[11px] text-slate-400 px-2">{PROFIT_BASIS_LABEL[profit.basis]} · {profit.margin.toFixed(1)}% margin</p>
-                  <button type="button" onClick={() => setProfitOpen(true)} className="mt-1.5 ml-2 inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700">
+                  {!profit ? (
+                    <p className="text-xl font-bold text-slate-300 px-2 py-1">…</p>
+                  ) : profit.amount == null ? (
+                    <p className="text-xl font-bold text-slate-400 px-2 py-1">No estimate</p>
+                  ) : (
+                    <>
+                      <p className={cn("text-xl font-bold px-2 py-1", profit.amount >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                        {formatProfitMoney(profit.amount)}
+                        {profit.margin != null && <span className="ml-1.5 text-sm font-semibold text-slate-500">{formatMarginPercent(profit.margin)}</span>}
+                      </p>
+                      <p className="text-[11px] text-slate-400 px-2">{PROFIT_BASIS_LABEL[profit.basis]}</p>
+                    </>
+                  )}
+                  <button type="button" onClick={() => setProfitOpen(true)} disabled={!profit} className="mt-1.5 ml-2 inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700 disabled:opacity-40">
                     <Pencil className="w-3 h-3" /> Edit
                   </button>
                 </div>
@@ -420,8 +423,23 @@ export default function ProjectFinancials({ project, onUpdateProject }) {
           <Pencil className="w-3 h-3" /> Edit Financials
         </button>
       </div>
+      <p className="text-xs text-slate-500 px-1">
+        Actual so far <span className="font-semibold text-slate-700">{formatProfitMoney(actualSoFar(project))}</span>
+        <span className="text-slate-400"> · billed to date − costs to date</span>
+      </p>
 
-      <ProjectedProfitDialog project={{ ...project, approved_change_orders_total: approvedCoTotal }} open={profitOpen} onClose={() => setProfitOpen(false)} onSaved={onUpdateProject} />
+      <ProjectedProfitDialog
+        project={{
+          ...project,
+          approved_change_orders_total: profit?.changeOrderSell || 0,
+          approved_change_orders_cost: profit?.changeOrderCost || 0,
+          has_estimate: profit?.estimateCost != null,
+          estimate_cost: profit?.estimateCost ?? null,
+        }}
+        open={profitOpen}
+        onClose={() => setProfitOpen(false)}
+        onSaved={onUpdateProject}
+      />
 
       {/* KPI Edit Dialog */}
       <Dialog open={kpiEditOpen} onOpenChange={setKpiEditOpen}>
