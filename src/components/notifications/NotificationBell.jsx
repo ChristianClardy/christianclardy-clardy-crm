@@ -1,10 +1,32 @@
 import { useState, useEffect, useRef } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
+import { supabase } from "@/lib/supabase";
 import { Bell, CheckCheck, X, AlertCircle, Calendar, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import moment from "moment";
 import { createPageUrl } from "@/utils";
 import { Link } from "react-router-dom";
+import { notificationCompanyId, useCompanyScope, visibleInCompanyScope } from "@/lib/companyScope";
+
+const ENTITY_TABLE = { lead: "leads", project: "projects", client: "clients", estimate: "estimates" };
+
+async function companiesForNotifications(items) {
+  const idsByType = {};
+  for (const item of items) {
+    if (!ENTITY_TABLE[item.entity_type] || !item.entity_id) continue;
+    (idsByType[item.entity_type] ||= new Set()).add(item.entity_id);
+  }
+  const maps = {};
+  await Promise.all(Object.entries(idsByType).map(async ([type, ids]) => {
+    let query = supabase.from(ENTITY_TABLE[type]).select("id, company_id").in("id", [...ids]);
+    const orgId = getCurrentOrgId();
+    if (orgId) query = query.eq("organization_id", orgId);
+    const { data, error } = await query;
+    if (error) throw error;
+    maps[type] = Object.fromEntries((data || []).map((row) => [row.id, row.company_id || null]));
+  }));
+  return maps;
+}
 
 const TYPE_ICONS = {
   assignment: UserCheck,
@@ -22,13 +44,14 @@ export default function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
   const ref = useRef();
+  const companyScope = useCompanyScope();
 
   useEffect(() => {
     loadNotifications();
     // Poll every 60s
     const interval = setInterval(loadNotifications, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [companyScope]);
 
   useEffect(() => {
     const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -41,7 +64,8 @@ export default function NotificationBell() {
       const me = await base44.auth.me();
       if (!me) return;
       const items = await base44.entities.Notification.filter({ user_email: me.email }, "-created_date", 30);
-      setNotifications(items);
+      const maps = await companiesForNotifications(items);
+      setNotifications(items.filter((item) => visibleInCompanyScope(notificationCompanyId(item, maps), companyScope)));
     } catch {
       // Silently ignore network errors for notification polling
     }
