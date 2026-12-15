@@ -14,9 +14,10 @@ import {
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import { useCompanyScope, scopeFilter } from "@/lib/companyScope";
+import { actualSoFarReportLine, formatProfitMoney, grossMarginReportLine, projectProfit, withProfitInputs } from "@/lib/projectProfit";
 
 function fmtMoney(n) {
-  return `$${Number(n || 0).toLocaleString()}`;
+  return formatProfitMoney(n);
 }
 
 // Assembles the same sections an AI report used to write prose for, straight
@@ -46,7 +47,8 @@ function buildReportText(projectDetails, { frequency, reportDate, periodLabel, a
       lines.push(`- Contract Value: ${fmtMoney(proj.contractValue)}`);
       lines.push(`- Costs to Date: ${fmtMoney(proj.costsToDate)}`);
       lines.push(`- Billed to Date: ${fmtMoney(proj.billedToDate)}`);
-      lines.push(`- Gross Margin: ${fmtMoney(proj.grossMargin)}`);
+      lines.push(`- Gross Margin: ${proj.grossMargin}`);
+      lines.push(`- Actual so far: ${proj.actualSoFar}`);
       lines.push("");
     }
 
@@ -147,9 +149,15 @@ export default function Reports() {
       ? projects.filter(p => p.status !== "cancelled")
       : projects.filter(p => p.id === selectedProject);
 
+    const [changeOrders, estimates] = await Promise.all([
+      base44.entities.ChangeOrder.list("-created_date", 5000).catch(() => []),
+      base44.entities.Estimate.list("-updated_at", 5000).catch(() => []),
+    ]);
+    const projectsWithProfit = withProfitInputs(targetProjects, changeOrders, estimates);
+
     // Fetch tasks & sheets for selected projects
     const projectDetails = await Promise.all(
-      targetProjects.map(async (proj) => {
+      projectsWithProfit.map(async (proj) => {
         const [tasks, sheets] = await Promise.all([
           base44.entities.Task.filter({ project_id: proj.id }),
           base44.entities.ProjectSheet.filter({ project_id: proj.id }),
@@ -171,7 +179,8 @@ export default function Reports() {
           costsToDate: proj.costs_to_date || 0,
           billedToDate: proj.billed_to_date || 0,
           amendmentCosts: proj.amendment_costs || 0,
-          grossMargin: (proj.billed_to_date || 0) - (proj.costs_to_date || 0),
+          grossMargin: grossMarginReportLine(projectProfit({ project: proj })),
+          actualSoFar: actualSoFarReportLine(proj),
           projectManager: proj.project_manager,
           tasks: {
             total: tasks.length,

@@ -5,7 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { useRolePermissions } from "@/lib/useRolePermissions";
 import { rebuildFromEstimates, sectionTotals, isExtra } from "@/lib/jobCostFromEstimate";
 import { mergeApInvoices, breakdownTotals } from "@/lib/apJobCost";
-import { projectedProfit, PROFIT_BASIS_LABEL, approvedChangeOrderTotals } from "@/lib/projectProfit";
+import { actualSoFar, approvedChangeOrderTotals, formatProfitMoney, pickProjectEstimate, profitDisplay, projectProfit } from "@/lib/projectProfit";
 
 // Printable one-project overview (opened from a project's "Print overview"
 // button, /ProjectReport?id=…): job details, contract and profit, the
@@ -61,7 +61,9 @@ export default function ProjectReport() {
           Promise.all(linkedIds(project).map((eid) => base44.entities.Estimate.get(eid).catch(() => null))),
         ]);
         if (cancelled) return;
-        const ests = estimates.filter(Boolean);
+        let ests = estimates.filter(Boolean);
+        if (!ests.length) ests = await base44.entities.Estimate.filter({ project_id: id }).catch(() => []);
+        if (cancelled) return;
         const saved = breakdowns.find((b) => b.sections?.length);
         // Same breakdown the Job Cost tab shows: the saved one, or (before
         // that tab has been opened) built from the estimate. Never saved here.
@@ -81,13 +83,14 @@ export default function ProjectReport() {
     const approvedCOs = approvedChangeOrderTotals(changeOrders)[project.id] || 0;
     const contract = Number(project.contract_value) || 0;
     const revised = contract + approvedCOs;
-    const profit = projectedProfit({ ...project, approved_change_orders_total: approvedCOs });
+    const profit = projectProfit({ project, estimate: pickProjectEstimate(estimates), changeOrders });
+    const profitView = profitDisplay(profit);
     const hasEstimate = estimates.length > 0;
     const totals = breakdownTotals(sections);
     const extras = sections.reduce((s, sec) => s + sectionTotals(sec, hasEstimate).extra, 0);
     const collected = payments.reduce((s, p) => s + (Number(p.amount_received) || 0), 0);
     return {
-      approvedCOs, contract, revised, profit, hasEstimate, extras, collected,
+      approvedCOs, contract, revised, profit, profitView, hasEstimate, extras, collected,
       budget: totals.budgeted,
       actual: totals.actual,
       remainingBudget: totals.budgeted - totals.actual,
@@ -177,7 +180,8 @@ export default function ProjectReport() {
               <Stat k="Original contract" v={money(view.contract)} />
               <Stat k="Approved change orders" v={money(view.approvedCOs)} />
               <Stat k="Revised contract" v={money(view.revised)} strong />
-              <Stat k="Projected profit" v={`${money(view.profit.amount)} (${view.profit.margin.toFixed(1)}%)`} sub={PROFIT_BASIS_LABEL[view.profit.basis]} />
+              <Stat k="Projected profit" v={view.profitView.missing ? "No estimate" : view.profitView.text} sub={view.profitView.missing ? null : view.profitView.note} />
+              <Stat k="Actual so far" v={formatProfitMoney(actualSoFar(project))} sub="Billed to date − costs to date" />
               {Number(project.builder_fee) > 0 && <Stat k="Builder fee" v={money(project.builder_fee)} />}
               {estimates.map((e) => <Stat key={e.id} k={`Estimate ${e.estimate_number || ""}`} v={money(e.total)} sub={e.title} />)}
             </div>
