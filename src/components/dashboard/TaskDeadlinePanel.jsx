@@ -67,7 +67,9 @@ export default function TaskDeadlinePanel({ sheets = [], projects = [] }) {
     for (const sheet of sheets) {
       const rows = sheet.rows ?? sheet.data?.rows ?? [];
       const projectId = sheet.project_id ?? sheet.data?.project_id;
-      if (!projectId) continue;
+      // Sheets are loaded for the whole workspace. A deadline belongs on
+      // Home only when its job is in the company currently selected.
+      if (!projectId || !projectMap[projectId]) continue;
 
       for (const row of rows) {
         if (row.is_section_header) continue;

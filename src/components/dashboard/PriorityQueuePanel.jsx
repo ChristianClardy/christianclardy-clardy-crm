@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,8 @@ import PriorityQueueDatePicker from "@/components/dashboard/PriorityQueueDatePic
 import PriorityQueueEditDialog from "@/components/dashboard/PriorityQueueEditDialog";
 import PriorityQueueEmailDialog from "@/components/dashboard/PriorityQueueEmailDialog";
 import { buildPriorityQueueEmailBody, buildPriorityQueuePrintHtml, formatDueLabel, groupQueueItems, sortQueueItems } from "@/components/dashboard/priorityQueueUtils";
+import { supabase } from "@/lib/supabase";
+import { linkedRecordCompanyId, useCompanyScope, visibleInCompanyScope } from "@/lib/companyScope";
 
 const priorityStyles = {
   low: "bg-slate-100 text-slate-700",
@@ -22,7 +24,19 @@ const emptyTask = {
   priority: "medium",
 };
 
+async function companyIds(table, ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return {};
+  let query = supabase.from(table).select("id, company_id").in("id", unique);
+  const orgId = getCurrentOrgId();
+  if (orgId) query = query.eq("organization_id", orgId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return Object.fromEntries((data || []).map((row) => [row.id, row.company_id || null]));
+}
+
 export default function PriorityQueuePanel() {
+  const companyScope = useCompanyScope();
   const [user, setUser] = useState(null);
   const userRef = useRef(null);
   const [items, setItems] = useState([]);
@@ -38,9 +52,18 @@ export default function PriorityQueuePanel() {
   const loadItems = async () => {
     const todoItems = await base44.entities.TodoItem.list("-updated_date", 200);
     const me = userRef.current;
-    const visibleItems = me
+    const mine = me
       ? (todoItems || []).filter((item) => item.created_by === me.email || item.assigned_to === me.full_name || item.assigned_to === me.email)
       : (todoItems || []);
+    const [projects, clients] = await Promise.all([
+      companyIds("projects", mine.map((item) => item.linked_project_id)),
+      companyIds("clients", mine.map((item) => item.linked_client_id)),
+    ]);
+    const visibleItems = mine.filter((item) => visibleInCompanyScope(
+      linkedRecordCompanyId(item, { projects, clients }),
+      companyScope,
+      "show",
+    ));
     setItems(visibleItems);
     setLoading(false);
   };
@@ -57,7 +80,7 @@ export default function PriorityQueuePanel() {
       unsubscribe = base44.entities.TodoItem.subscribe(() => loadItems());
     })();
     return () => unsubscribe?.();
-  }, []);
+  }, [companyScope]);
 
   const activeCount = useMemo(() => items.filter((item) => !item.completed).length, [items]);
   const visibleItems = useMemo(() => showCompleted ? items : items.filter((item) => !item.completed), [items, showCompleted]);

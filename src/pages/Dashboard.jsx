@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { base44, getCurrentOrgId } from "@/api/base44Client";
 import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { 
@@ -49,6 +49,8 @@ export default function Dashboard() {
   // the ones loaded for the project cards.
   useEffect(() => {
     let query = supabase.from("clients").select("id", { count: "exact", head: true });
+    const orgId = getCurrentOrgId();
+    if (orgId) query = query.eq("organization_id", orgId);
     if (selectedCompanyScope !== "all") query = query.eq("company_id", selectedCompanyScope);
     query.then(({ count, error }) => setClientCount(error ? null : count));
   }, [selectedCompanyScope]);
